@@ -1,5 +1,5 @@
 import { History, LocateFixed, LogOut, Play, Share2, Square, WifiOff } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { SKI_RESORTS } from '../data/skiResorts.js'
 import { useNow } from '../hooks/useNow.js'
 import { useRide } from '../hooks/useRide.js'
@@ -8,8 +8,10 @@ import { useTracking } from '../hooks/useTracking.js'
 import { useWakeLock } from '../hooks/useWakeLock.js'
 import { checkGeofence } from '../lib/geo.js'
 import { formatDuration } from '../lib/format.js'
+import { isKakaoConfigured, loadKakao, shareRoomToKakao } from '../lib/kakao.js'
 import FriendList from './FriendList.jsx'
 import HistorySheet from './HistorySheet.jsx'
+import InviteSheet from './InviteSheet.jsx'
 import MapView from './MapView.jsx'
 import SummarySheet from './SummarySheet.jsx'
 import { IconButton, Notice, SimulationToggle } from './ui.jsx'
@@ -58,6 +60,7 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
   const [notice, setNotice] = useState(null) // { title, message }
   const [summary, setSummary] = useState(null)
   const [showHistory, setShowHistory] = useState(false)
+  const [showInvite, setShowInvite] = useState(false)
   const [follow, setFollow] = useState(true)
   const [focus, setFocus] = useState(null) // 친구 위치로 이동 요청 { lat, lng }
 
@@ -111,20 +114,46 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
     else onLeave()
   }
 
-  async function handleShare() {
+  useEffect(() => {
+    if (session.code) loadKakao()
+  }, [session.code])
+
+  function inviteUrl() {
     const url = new URL(window.location.href)
     url.search = `?room=${session.code}`
     url.hash = ''
+    return url.href
+  }
+
+  function handleInvite() {
+    if (!isKakaoConfigured) return handleShare()
+    loadKakao() // 처음에 신호가 약해 받지 못했다면 다시 시도
+    setShowInvite(true)
+  }
+
+  function handleKakao() {
+    setShowInvite(false)
+    if (!shareRoomToKakao({ code: session.code, name: session.name, url: inviteUrl() })) {
+      setNotice({
+        title: '카카오톡을 열지 못했어요',
+        message: '인터넷 연결을 확인하고 다시 시도하거나, ‘다른 방법으로 공유’를 이용해주세요.',
+      })
+    }
+  }
+
+  async function handleShare() {
+    setShowInvite(false)
+    const url = inviteUrl()
     const text = `스키메이트 방 코드 ${session.code}`
     try {
       if (navigator.share) {
-        await navigator.share({ title: '스키메이트', text, url: url.href })
+        await navigator.share({ title: '스키메이트', text, url })
       } else {
-        await navigator.clipboard.writeText(url.href)
+        await navigator.clipboard.writeText(url)
         setNotice({ title: '초대 링크 복사됨', message: '친구에게 붙여넣어 보내주세요.' })
       }
     } catch (e) {
-      if (e.name !== 'AbortError') setNotice({ title: '초대 링크', message: url.href })
+      if (e.name !== 'AbortError') setNotice({ title: '초대 링크', message: url })
     }
   }
 
@@ -148,7 +177,7 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
         </div>
         <IconButton label="라이딩 기록" onClick={() => setShowHistory(true)}><History size={24} /></IconButton>
         {session.code && (
-          <IconButton label="친구 초대" onClick={handleShare}><Share2 size={24} /></IconButton>
+          <IconButton label="친구 초대" onClick={handleInvite}><Share2 size={24} /></IconButton>
         )}
       </header>
 
@@ -230,6 +259,14 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
         />
       )}
       {showHistory && <HistorySheet onClose={() => setShowHistory(false)} />}
+      {showInvite && (
+        <InviteSheet
+          code={session.code}
+          onKakao={handleKakao}
+          onOther={handleShare}
+          onClose={() => setShowInvite(false)}
+        />
+      )}
       {room.error && <Notice title="위치 공유 오류" message={room.error} onClose={room.dismissError} />}
       {notice && <Notice {...notice} onClose={() => setNotice(null)} />}
     </main>

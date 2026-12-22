@@ -1,6 +1,7 @@
 import { History, LoaderCircle, MountainSnow } from 'lucide-react'
 import { useState } from 'react'
 import { isFirebaseConfigured } from '../firebase.js'
+import { isKakaoInApp, openInDefaultBrowser } from '../lib/kakao.js'
 import { loadName } from '../lib/storage.js'
 import HistorySheet from './HistorySheet.jsx'
 import { IconButton, SimulationToggle } from './ui.jsx'
@@ -43,6 +44,20 @@ export default function Home({ initialCode, recovered, simulation, onSimulationC
         <IconButton label="라이딩 기록" onClick={() => setShowHistory(true)}><History size={26} /></IconButton>
       </header>
 
+      {isKakaoInApp && (
+        <section className="rounded-2xl border-2 border-[#FEE500] bg-panel p-4">
+          <p className="font-bold break-keep">
+            카카오톡 안에서 열렸어요. 위치 공유와 기록이 안정적으로 되도록 기본 브라우저에서 열어주세요.
+          </p>
+          <button
+            type="button"
+            onClick={openInDefaultBrowser}
+            className="mt-3 h-16 w-full rounded-2xl bg-[#FEE500] text-xl font-extrabold text-black active:brightness-90"
+          >
+            기본 브라우저로 열기
+          </button>
+        </section>
+      )}
       {recovered && (
         <p role="status" className="rounded-2xl border-2 border-emerald-400 bg-panel p-4 break-keep">
           종료되지 않은 라이딩({recovered.distanceKm.toFixed(2)}km)을 기록에 저장해 두었어요.
