@@ -1,15 +1,22 @@
 import { useEffect } from 'react'
 import { MapContainer, Polyline, useMap } from 'react-leaflet'
+import { SKI_RESORTS } from '../data/skiResorts.js'
+import CourseLayer from './CourseLayer.jsx'
 import { formatDate, formatDuration } from '../lib/format.js'
 import { DarkTiles } from './MapView.jsx'
 import { Sheet } from './ui.jsx'
 
 export default function SummarySheet({ title, ride, warning, onClose, children }) {
   const hasPath = ride.path.some((segment) => segment.length > 1)
+  // 이전 버전에서 저장한 기록에는 courses 가 없다
+  const counts = new Map()
+  for (const name of ride.courses ?? []) counts.set(name, (counts.get(name) ?? 0) + 1)
+  const courses = [...counts]
+  const resort = SKI_RESORTS.find((r) => r.name === ride.resort)
   return (
     <Sheet title={title} onClose={onClose}>
       <p className="mb-3 text-slate-200">
-        {formatDate(ride.startedAt)} · {ride.simulated ? '시뮬레이션' : ride.resort}
+        {formatDate(ride.startedAt)} · {ride.resort}{ride.simulated && ' (시뮬레이션)'}
       </p>
       {warning && <p role="alert" className="mb-3 rounded-xl bg-amber-300 p-3 font-bold text-black">{warning}</p>}
       <dl className="grid grid-cols-2 gap-3">
@@ -18,6 +25,18 @@ export default function SummarySheet({ title, ride, warning, onClose, children }
         <Item label="총 거리" value={ride.distanceKm.toFixed(2)} unit="km" />
         <Item label="주행 시간" value={formatDuration(ride.durationMs)} />
       </dl>
+      {courses.length > 0 && (
+        <section className="mt-3 rounded-2xl bg-night p-3">
+          <h3 className="font-bold text-slate-300">탄 코스</h3>
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {courses.map(([name, times]) => (
+              <li key={name} className="rounded-lg bg-line px-2.5 py-1 text-lg font-extrabold">
+                {name}{times > 1 && <span className="ml-1 text-yellow-300">×{times}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="isolate mt-3 h-56 overflow-hidden rounded-2xl border-2 border-line">
         {hasPath ? (
           <MapContainer
@@ -27,6 +46,7 @@ export default function SummarySheet({ title, ride, warning, onClose, children }
             className="h-full w-full"
           >
             <DarkTiles />
+            {resort && <CourseLayer resortId={resort.id} />}
             <FitPath path={ride.path} />
             <Polyline positions={ride.path} pathOptions={{ color: '#facc15', weight: 5 }} />
           </MapContainer>

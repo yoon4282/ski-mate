@@ -46,3 +46,12 @@ button { touch-action: manipulation; user-select: none; -webkit-user-select: non
 }
 .member-dot.me { box-shadow: 0 0 0 2px #05080f, 0 0 0 7px rgb(255 255 255 / 0.35); }
 .member-dot.offline { opacity: 0.45; }
+
+.course-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 800;
+  text-shadow: 0 0 3px #05080f, 0 0 3px #05080f, 0 0 5px #05080f, 0 0 5px #05080f;
+}

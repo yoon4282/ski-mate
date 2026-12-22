@@ -12,8 +12,9 @@ export const QUICK_MESSAGES = [
   { id: 'attop', category: '합류 / 리프트', emoji: '🏔️', text: '정상에서 대기 중' },
   { id: 'go', category: '주행 중', emoji: '⛷️', text: '지금 출발!' },
   { id: 'rest', category: '휴식', emoji: '☕', text: '잠깐 휴식 / 화장실' },
-  { id: 'fell', category: '긴급 / 지원', emoji: '⚠️', text: '넘어짐 / 잠깐 멈춤', level: 'notice', place: true },
+  { id: 'food', category: '휴식', emoji: '🍚', text: '밥 먹자' },
   { id: 'here', category: '위치 안내', emoji: '📍', text: '여기로 모여!', place: true },
+  { id: 'fell', category: '긴급 / 지원', emoji: '⚠️', text: '넘어짐 / 잠깐 멈춤', level: 'notice', place: true },
   { id: 'ok', category: '답장', emoji: '👌', text: '알겠어' },
   { id: 'help', category: '구조 요청', emoji: '🚨', text: '도와줘', level: 'urgent', place: true },
 ]

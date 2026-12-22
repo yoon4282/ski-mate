@@ -1,6 +1,7 @@
 import L from 'leaflet'
 import { useEffect, useMemo, useRef } from 'react'
 import { MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet'
+import CourseLayer from './CourseLayer.jsx'
 import { colorOf } from '../lib/colors.js'
 
 const KOREA = [36.6, 127.9]
@@ -65,12 +66,15 @@ function Camera({ me, follow, focus, onUserMove }) {
   return null
 }
 
-export default function MapView({ me, friends, path, follow, focus, onUserMove }) {
+export default function MapView({ me, friends, resortIds, activeCourse, path, follow, focus, onUserMove }) {
   return (
     <MapContainer center={KOREA} zoom={7} zoomControl={false} className="h-full w-full">
       <DarkTiles />
       <Camera me={me} follow={follow} focus={focus} onUserMove={onUserMove} />
-      {path && <Polyline positions={path} pathOptions={{ color: '#facc15', weight: 6 }} />}
+      {resortIds.map((id) => (
+        <CourseLayer key={id} resortId={id} activeName={activeCourse} />
+      ))}
+      {path && <Polyline positions={path} pathOptions={{ color: '#facc15', weight: 5 }} />}
       {friends
         .filter((f) => f.lat !== undefined && f.lng !== undefined)
         .map((f) => (

@@ -32,7 +32,7 @@ export function useTracking({ simulation, onFix }) {
     }
 
     if (simulation) {
-      const step = createSimulation(SKI_RESORTS[0])
+      const step = createSimulation(SKI_RESORTS.find((r) => r.id === 'high1'))
       let last = Date.now()
       const tick = () => {
         const now = Date.now()

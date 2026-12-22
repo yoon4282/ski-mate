@@ -45,7 +45,7 @@ export default function HistorySheet({ onClose }) {
               <button type="button" onClick={() => setSelected(ride)} className="flex w-full items-center gap-3 rounded-2xl bg-night p-4 text-left active:bg-line">
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm text-slate-300">
-                    {formatDate(ride.startedAt)} · {ride.simulated ? '시뮬레이션' : ride.resort}
+                    {formatDate(ride.startedAt)} · {ride.resort}{ride.simulated && ' (시뮬레이션)'}
                   </span>
                   <span className="mt-1 block text-lg font-extrabold tabular-nums">
                     최고 {ride.maxKmh.toFixed(1)}km/h · {ride.distanceKm.toFixed(2)}km · {formatDuration(ride.durationMs)}

@@ -8,6 +8,7 @@
 export const SKI_RESORTS = [
   { id: 'high1', name: '하이원', lat: 37.1950, lng: 128.8280, radiusKm: 4 },
   { id: 'yongpyong', name: '용평', lat: 37.6282, lng: 128.6777, radiusKm: 4 },
+  { id: 'alpensia', name: '알펜시아', lat: 37.6535, lng: 128.6725, radiusKm: 3 },
   { id: 'vivaldi', name: '비발디파크', lat: 37.6418, lng: 127.6875, radiusKm: 3 },
   { id: 'phoenix', name: '휘닉스', lat: 37.5786, lng: 128.3164, radiusKm: 3.5 },
   { id: 'konjiam', name: '곤지암', lat: 37.3346, lng: 127.2875, radiusKm: 3 },

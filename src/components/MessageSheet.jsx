@@ -4,7 +4,7 @@ import { Sheet } from './ui.jsx'
 
 const STYLE = {
   notice: 'border-amber-300 bg-amber-300 text-black active:bg-amber-200',
-  urgent: 'border-red-600 bg-red-600 active:bg-red-500',
+  urgent: 'col-span-2 border-red-600 bg-red-600 active:bg-red-500',
 }
 
 export default function MessageSheet({ friendCount, onSend, onClose }) {

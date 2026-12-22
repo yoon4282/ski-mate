@@ -1,4 +1,5 @@
 import { colorOf } from '../lib/colors.js'
+import { courseLabel } from '../lib/courses.js'
 import { formatAgo } from '../lib/format.js'
 
 function speedText(friend) {
@@ -7,8 +8,15 @@ function speedText(friend) {
   return friend.riding ? `${Math.round(friend.speed)} km/h` : '대기 중'
 }
 
+function placeText(place) {
+  if (!place) return null
+  const { resort, course } = place
+  if (!course) return resort.name
+  return course.kind === 'lift' ? `🚡 ${courseLabel(course)}` : courseLabel(course)
+}
+
 /** 접속 중인 친구: 현재 속도와 마지막 업데이트. 누르면 지도가 그 친구에게 이동한다. */
-export default function FriendList({ friends, now, shared, onSelect }) {
+export default function FriendList({ friends, places, now, shared, onSelect }) {
   if (friends.length === 0) {
     return (
       <p className="px-4 py-4 text-center font-bold break-keep text-slate-300">
@@ -35,6 +43,9 @@ export default function FriendList({ friends, now, shared, onSelect }) {
               <span className="font-black tabular-nums">{speedText(f)}</span>
               <span className="text-sm text-slate-300 tabular-nums">{formatAgo(now - f.ts)}</span>
             </span>
+            {f.online && placeText(places[f.id]) && (
+              <span className="block text-sm font-bold text-slate-200">{placeText(places[f.id])}</span>
+            )}
           </button>
         </li>
       ))}

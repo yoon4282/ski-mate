@@ -1,16 +1,24 @@
-/** 시뮬레이션 모드: 가상 슬로프를 활강 → 리프트로 올라가기를 반복하는 나와 친구 2명 */
+/** 시뮬레이션 모드: 하이원의 실제 코스를 활강 → 리프트로 올라가기를 반복하는 나와 친구 2명 */
+import { SKI_COURSES } from '../data/skiCourses.js'
 
-const M_PER_DEG_LAT = 111320
+const M_PER_DEG_LAT = 111195
+const metersPerLng = (center) => M_PER_DEG_LAT * Math.cos((center.lat * Math.PI) / 180)
 
-/** 정상에서 S자로 내려온 뒤 리프트(직선)로 되돌아오는 순환 코스. 좌표는 미터 단위 오프셋 */
-function buildCourse({ x0, amplitude, turns, length }) {
-  const points = []
-  for (let i = 0; i <= 120; i++) {
-    const t = i / 120
-    points.push([x0 + amplitude * Math.sin(t * turns * 2 * Math.PI), length / 2 - t * length])
-  }
+const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
+
+/** 실제 슬로프(runs)를 이어 내려온 뒤 리프트로 돌아오는 순환 코스. 좌표는 중심 기준 미터 */
+function buildCourse(center, { runs, lift }) {
+  const { runs: allRuns, lifts } = SKI_COURSES[center.id]
+  const toMeters = ([lat, lng]) => [(lng - center.lng) * metersPerLng(center), (lat - center.lat) * M_PER_DEG_LAT]
+  const up = lifts.find((l) => l.name === lift).lines[0].map(toMeters)
+  const down = runs.flatMap((name) => allRuns.find((r) => r.name === name).lines[0]).map(toMeters)
+
+  // 리프트에서 내린 곳과 가장 가까운 지점부터 타고 내려온다
+  const top = up.at(-1)
+  const startIndex = down.reduce((best, p, i) => (distance(p, top) < distance(down[best], top) ? i : best), 0)
+  const points = down.slice(startIndex)
   const downCount = points.length
-  points.push([x0, length / 2])
+  points.push(...up, points[0])
 
   const cumulative = [0]
   for (let i = 1; i < points.length; i++) {
@@ -21,8 +29,8 @@ function buildCourse({ x0, amplitude, turns, length }) {
   return { points, cumulative, downLength: cumulative[downCount - 1], total: cumulative.at(-1) }
 }
 
-function createSkier(center, courseOptions, { startAt = 0, topKmh }) {
-  const course = buildCourse(courseOptions)
+function createSkier(center, route, { startAt = 0, topKmh }) {
+  const course = buildCourse(center, route)
   let s = course.total * startAt
   let clock = 0
 
@@ -44,23 +52,24 @@ function createSkier(center, courseOptions, { startAt = 0, topKmh }) {
     const y = ay + (by - ay) * t
     return {
       lat: center.lat + y / M_PER_DEG_LAT,
-      lng: center.lng + x / (M_PER_DEG_LAT * Math.cos((center.lat * Math.PI) / 180)),
+      lng: center.lng + x / metersPerLng(center),
       speedKmh: kmh,
       riding: downhill,
     }
   }
 }
 
+/** center: SKI_RESORTS 의 하이원 */
 export function createSimulation(center) {
-  const me = createSkier(center, { x0: 0, amplitude: 90, turns: 4, length: 1800 }, { topKmh: 52 })
+  const me = createSkier(center, { runs: ['제우스2', '제우스3'], lift: '제우스 리프트' }, { topKmh: 52 })
   const friends = [
     {
       id: 'sim-1', name: '가상친구 민수', color: 5,
-      step: createSkier(center, { x0: 260, amplitude: 70, turns: 5, length: 1500 }, { topKmh: 64, startAt: 0.2 }),
+      step: createSkier(center, { runs: ['아테나2'], lift: '아테나 리프트' }, { topKmh: 64, startAt: 0.2 }),
     },
     {
       id: 'sim-2', name: '가상친구 지연', color: 4,
-      step: createSkier(center, { x0: -240, amplitude: 110, turns: 3, length: 1300 }, { topKmh: 38, startAt: 0.4 }),
+      step: createSkier(center, { runs: ['빅토리아1'], lift: '빅토리아 리프트' }, { topKmh: 38, startAt: 0.4 }),
     },
   ]
   let lastFriends = []

@@ -3,11 +3,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { SKI_RESORTS } from '../data/skiResorts.js'
 import { findMessage } from '../data/quickMessages.js'
 import { useMessages } from '../hooks/useMessages.js'
+import { usePlaces } from '../hooks/usePlaces.js'
 import { useNow } from '../hooks/useNow.js'
 import { useRide } from '../hooks/useRide.js'
 import { useRoom } from '../hooks/useRoom.js'
 import { useTracking } from '../hooks/useTracking.js'
 import { useWakeLock } from '../hooks/useWakeLock.js'
+import { locateResort } from '../lib/courses.js'
 import { checkGeofence } from '../lib/geo.js'
 import { formatDuration } from '../lib/format.js'
 import { isKakaoConfigured, loadKakao, shareRoomToKakao } from '../lib/kakao.js'
@@ -17,6 +19,7 @@ import InviteSheet from './InviteSheet.jsx'
 import MapView from './MapView.jsx'
 import MessageAlerts from './MessageAlerts.jsx'
 import MessageSheet from './MessageSheet.jsx'
+import PlaceBadge from './PlaceBadge.jsx'
 import SummarySheet from './SummarySheet.jsx'
 import { IconButton, Notice, SimulationToggle } from './ui.jsx'
 
@@ -37,7 +40,11 @@ const GPS_LABEL = {
 export default function RideScreen({ session, simulation, onSimulationChange, onLeave }) {
   const now = useNow()
   const { ride, start, addFix, stop } = useRide()
-  const { gps, simFriends } = useTracking({ simulation, onFix: addFix })
+  const { places, track, forget } = usePlaces()
+  const { gps, simFriends } = useTracking({
+    simulation,
+    onFix: (fix, at) => addFix(fix, at, track('me', fix)?.course),
+  })
   const riding = ride !== null
   const fixAge = now - gps.fixAt
   const speedKmh = riding && gps.fix && fixAge < SPEED_MAX_AGE_MS ? gps.fix.speedKmh : null
@@ -77,6 +84,18 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
     () => [...room.members, ...simFriends].filter((m) => m.online || now - m.ts < OFFLINE_VISIBLE_MS),
     [room.members, simFriends, now],
   )
+
+  useEffect(() => {
+    for (const f of friends) {
+      if (f.online && f.lat !== undefined) track(f.id, { lat: f.lat, lng: f.lng, time: f.ts })
+    }
+  }, [friends, track])
+
+  const myPlace = gps.fix ? places.me : null
+  const activeCourse = myPlace?.course?.kind === 'run' ? myPlace.course.name : null
+  // 나와 친구가 있는 스키장의 코스만 그린다. 문자열로 비교해 매초 다시 그리지 않게 한다.
+  const resortKey = [...new Set([myPlace, ...friends.map((f) => places[f.id])].map((p) => p?.resort.id).filter(Boolean))].join()
+  const resortIds = useMemo(() => (resortKey ? resortKey.split(',') : []), [resortKey])
 
   function handleMessage(message) {
     // 긴급 메시지가 열려 있는 창에 가려지지 않게 한다
@@ -147,7 +166,12 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
       return
     }
     const fresh = Date.now() - gps.fixAt < SPEED_MAX_AGE_MS
-    start({ resort: resort.name, simulated: simulation, fix: fresh ? gps.fix : null })
+    start({
+      resort: (locateResort(gps.fix) ?? resort).name,
+      simulated: simulation,
+      fix: fresh ? gps.fix : null,
+      course: myPlace?.course,
+    })
     setFollow(true)
   }
 
@@ -162,6 +186,7 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
       return
     }
     setFollow(true)
+    forget('me')
     onSimulationChange(value)
   }
 
@@ -242,6 +267,7 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
           {speedKmh === null ? (riding ? '--' : '0') : Math.round(speedKmh)}
           <span className="ml-2 text-2xl font-bold text-white">km/h</span>
         </p>
+        <PlaceBadge place={myPlace} hasFix={Boolean(gps.fix)} />
         {riding ? (
           <dl className="mt-2 grid grid-cols-3 gap-2">
             <Stat label="최고 km/h" value={ride.maxKmh.toFixed(1)} />
@@ -259,6 +285,8 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
         <MapView
           me={gps.fix && { ...gps.fix, name: session.name, color: session.color }}
           friends={friends}
+          resortIds={resortIds}
+          activeCourse={activeCourse}
           path={ride?.path}
           follow={follow}
           focus={focus}
@@ -290,6 +318,7 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
 
       <FriendList
         friends={friends}
+        places={places}
         now={now}
         shared={Boolean(session.code)}
         onSelect={locate}

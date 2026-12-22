@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { SKI_RESORTS } from '../src/data/skiResorts.js'
+import { SKI_COURSES } from '../src/data/skiCourses.js'
+import { createCourseMatcher, locateResort } from '../src/lib/courses.js'
 import { checkGeofence, haversineKm } from '../src/lib/geo.js'
 import { createGpsFilter } from '../src/lib/gpsFilter.js'
 import { createRideTracker } from '../src/lib/rideTracker.js'
@@ -16,8 +18,8 @@ test('haversine: 서울-부산 약 325km', () => {
   assert.ok(Math.abs(haversineKm(SEOUL, BUSAN) - 325) < 3)
 })
 
-test('스키장 10곳, 반경 3~4km, 중심은 자기 자신 안', () => {
-  assert.equal(SKI_RESORTS.length, 10)
+test('스키장 11곳, 반경 3~4km, 중심은 자기 자신 안', () => {
+  assert.equal(SKI_RESORTS.length, 11)
   for (const r of SKI_RESORTS) {
     assert.ok(r.radiusKm >= 3 && r.radiusKm <= 4)
     const g = checkGeofence(r, SKI_RESORTS)
@@ -105,4 +107,71 @@ test('경로 솎아내기: 양 끝점 유지', () => {
   const [out] = thinPath([seg])
   assert.ok(out.length <= 1002)
   assert.deepEqual([out[0], out.at(-1)], [seg[0], seg.at(-1)])
+})
+
+/** 코스를 따라 speed(m/s)로 이동하며 좌우 offset(m)만큼 흔들리는 위치 */
+function* walk(line, speed, sway = 0) {
+  const M = 111195
+  const kx = M * Math.cos((line[0][0] * Math.PI) / 180)
+  const pts = line.map(([lat, lng]) => [lng * kx, lat * M])
+  let t = 0
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1]
+    const [dx, dy] = [pts[i][0] - ax, pts[i][1] - ay]
+    const len = Math.hypot(dx, dy)
+    for (let d = 0; d < len; d += speed) {
+      const s = sway * Math.sin(t / 2)
+      yield { lat: (ay + (dy * d - dx * s) / len) / M, lng: (ax + (dx * d + dy * s) / len) / kx, time: ++t * 1000 }
+    }
+  }
+}
+
+test('코스 판별: 전 스키장의 모든 슬로프·리프트를 따라가면 대부분 맞힌다', () => {
+  const wrong = []
+  let total = 0
+  let right = 0
+  for (const [id, { runs, lifts }] of Object.entries(SKI_COURSES)) {
+    for (const [items, kind, speed, sway] of [[runs, 'run', 10, 12], [lifts, 'lift', 4, 0]]) {
+      for (const item of items) {
+        const line = item.lines.reduce((a, b) => (b.length > a.length ? b : a))
+        const m = createCourseMatcher()
+        let ok = 0
+        let n = 0
+        for (const p of walk(line, speed, sway)) {
+          const place = m.update(p)
+          if (p.time < 8000) continue
+          n++
+          if (place?.resort.id === id && place.course?.kind === kind && place.course.name === item.name) ok++
+        }
+        if (n < 10) continue
+        total += n
+        right += ok
+        if (ok / n < 0.6) wrong.push(`${id} ${kind} ${item.name} ${Math.round((100 * ok) / n)}%`)
+      }
+    }
+  }
+  console.log(`코스 판별 정확도 ${((100 * right) / total).toFixed(1)}%`, wrong.join(', '))
+  assert.ok(right / total > 0.85)
+})
+
+test('코스 판별: 스키장 밖은 null, 용평 베이스는 알펜시아로 헷갈리지 않는다', () => {
+  assert.equal(createCourseMatcher().update({ ...SEOUL, time: 0 }), null)
+  assert.equal(locateResort({ lat: 37.6445, lng: 128.681 }).name, '용평')
+  assert.equal(locateResort({ lat: 37.6535, lng: 128.6733 }).name, '알펜시아')
+})
+
+test('트래커: 8초 이상 탄 코스만, 리프트를 타고 다시 타면 또 센다', () => {
+  const tr = createRideTracker({ startedAt: 0 })
+  const run = (name) => ({ kind: 'run', name })
+  let t = 0
+  const ride = (course, seconds) => {
+    for (let i = 0; i < seconds; i++) tr.add({ ...fix(0, ++t), speedKmh: 0, jump: false }, t * 1000, course)
+  }
+  ride(run('A'), 20)
+  ride(run('B'), 3)
+  ride(run('A'), 20)
+  ride({ kind: 'lift', name: 'L' }, 60)
+  ride(run('A'), 20)
+  ride(run('B'), 20)
+  assert.deepEqual(tr.snapshot().courses, ['A', 'A', 'B'])
 })
