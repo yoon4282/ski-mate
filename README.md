@@ -43,6 +43,8 @@ http://localhost:5173 을 엽니다. Firebase 설정 전에도 혼자 기록하�
 
 7. 개발 서버를 재시작
 
+배포 빌드는 저장소에 있는 `.env.production`의 값을 사용합니다. 이미 설정된 프로젝트를 로컬에서 그대로 쓰려면 `cp .env.production .env`를 실행하세요. 다른 Firebase 프로젝트로 바꿀 때는 두 파일을 모두 수정합니다.
+
 두 명 접속을 PC에서 테스트할 때는 **일반 창과 시크릿 창**을 쓰세요. 같은 브라우저의 탭끼리는 같은 사용자로 인식됩니다.
 
 웹용 Firebase 키는 빌드 결과에 포함되어 공개되는 값이며, 데이터 보호는 3번의 보안 규칙이 담당합니다.
@@ -53,14 +55,13 @@ http://localhost:5173 을 엽니다. Firebase 설정 전에도 혼자 기록하�
 
 ### Netlify
 
-저장소를 연결하면 `netlify.toml` 설정으로 빌드됩니다. **Site configuration > Environment variables**에 `.env`의 다섯 값을 등록한 뒤 배포하세요.
+저장소를 연결하면 `netlify.toml` 설정으로 빌드됩니다. Firebase 값은 `.env.production`에서 읽습니다.
 
 ### GitHub Pages
 
 1. 이 폴더를 저장소 루트로 하여 `main` 브랜치에 push
 2. **Settings > Pages > Source**를 **GitHub Actions**로 변경
-3. **Settings > Secrets and variables > Actions**에 `.env`의 다섯 값을 같은 이름으로 등록
-4. **Actions** 탭에서 워크플로를 다시 실행
+3. **Actions** 탭에서 워크플로를 다시 실행 (이후에는 push할 때마다 자동 배포)
 
 ## 동작 기준
 
