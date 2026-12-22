@@ -4,10 +4,12 @@ import { playAlert } from '../lib/alertSound.js'
 
 const VISIBLE_MS = 15000
 const MAX_VISIBLE = 3
+const RANK = { urgent: 2, notice: 1 }
+const rankOf = (alert) => RANK[alert.level] ?? 0
 
-/** 받은 빠른 메시지 알림. 일반 메시지는 15초 뒤 사라지고 긴급 메시지는 직접 닫을 때까지 남는다. */
+/** 받은 빠른 메시지 알림. 일반 메시지는 15초 뒤 사라지고 level 이 있는 메시지는 직접 닫을 때까지 남는다. */
 export function useMessages() {
-  const [alerts, setAlerts] = useState([]) // { key, from, name, color, text, urgent, ts }
+  const [alerts, setAlerts] = useState([]) // { key, from, name, color, message, level, ts }
   const timers = useRef(new Set())
   useEffect(() => {
     const pending = timers.current
@@ -20,15 +22,14 @@ export function useMessages() {
   function receive({ from, name, color, type, ts }) {
     const message = findMessage(type)
     if (!message) return undefined
-    const urgent = Boolean(message.urgent)
-    const alert = { key: `${from}-${ts}`, from, name, color, text: message.text, urgent, ts }
+    const alert = { key: `${from}-${ts}`, from, name, color, message, level: message.level, ts }
     setAlerts((list) => {
-      // 같은 사람의 이전 메시지는 새 메시지로 바꾸고, 긴급 메시지를 항상 위에 둔다
-      const next = [alert, ...list.filter((a) => a.from !== from || (a.urgent && !urgent))]
-      return next.sort((a, b) => b.urgent - a.urgent).slice(0, MAX_VISIBLE)
+      // 같은 사람의 이전 메시지는 새 메시지로 바꾸고, 중요한 메시지를 항상 위에 둔다
+      const next = [alert, ...list.filter((a) => a.from !== from || rankOf(a) > rankOf(alert))]
+      return next.sort((a, b) => rankOf(b) - rankOf(a)).slice(0, MAX_VISIBLE)
     })
-    playAlert(urgent)
-    if (!urgent) {
+    playAlert(message.level === 'urgent')
+    if (!message.level) {
       const id = setTimeout(() => {
         timers.current.delete(id)
         dismiss(alert.key)

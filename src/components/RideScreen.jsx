@@ -80,7 +80,7 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
 
   function handleMessage(message) {
     // 긴급 메시지가 열려 있는 창에 가려지지 않게 한다
-    if (receive(message)?.urgent) {
+    if (receive(message)?.level === 'urgent') {
       setNotice(null)
       setSummary(null)
       setShowHistory(false)
@@ -91,12 +91,12 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
 
   async function handleSend(message) {
     setShowMessages(false)
-    setSendStatus(`‘${message.text}’ 보내는 중…`)
+    setSendStatus(`${message.emoji} 보내는 중…`)
     try {
       if (session.code) {
         await room.sendMessage({ type: message.id, name: session.name, color: session.color })
       }
-      setSendStatus(`‘${message.text}’ 보냈어요`)
+      setSendStatus(`${message.emoji} ${message.text} 보냈어요`)
     } catch (e) {
       setSendStatus(null)
       setNotice({ title: '메시지를 보내지 못했어요', message: e.message })

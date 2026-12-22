@@ -1,7 +1,11 @@
-import { Siren } from 'lucide-react'
 import { useState } from 'react'
 import { QUICK_MESSAGES } from '../data/quickMessages.js'
 import { Sheet } from './ui.jsx'
+
+const STYLE = {
+  notice: 'border-amber-300 bg-amber-300 text-black active:bg-amber-200',
+  urgent: 'border-red-600 bg-red-600 active:bg-red-500',
+}
 
 export default function MessageSheet({ friendCount, onSend, onClose }) {
   const [confirming, setConfirming] = useState(null)
@@ -34,14 +38,13 @@ export default function MessageSheet({ friendCount, onSend, onClose }) {
           <button
             key={m.id}
             type="button"
-            onClick={() => (m.urgent ? setConfirming(m) : onSend(m))}
-            className={
-              m.urgent
-                ? 'col-span-2 flex h-20 items-center justify-center gap-3 rounded-2xl bg-red-600 text-2xl font-black active:bg-red-500'
-                : 'h-20 rounded-2xl border-2 border-line bg-night px-2 text-xl font-extrabold break-keep active:bg-line'
-            }
+            onClick={() => (m.level === 'urgent' ? setConfirming(m) : onSend(m))}
+            className={`flex min-h-24 flex-col justify-center rounded-2xl border-2 px-3 py-2 text-left ${STYLE[m.level] ?? 'border-line bg-night active:bg-line'}`}
           >
-            {m.urgent && <Siren size={30} aria-hidden />} {m.text}
+            <span className="text-sm font-bold opacity-80">
+              <span aria-hidden>{m.emoji}</span> {m.category}
+            </span>
+            <span className="mt-1 text-xl leading-tight font-extrabold text-balance break-keep">{m.text}</span>
           </button>
         ))}
       </div>
