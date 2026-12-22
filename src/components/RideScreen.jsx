@@ -1,4 +1,4 @@
-import { History, LocateFixed, Lock, LogOut, MessageSquareText, Play, Share2, Square, WifiOff } from 'lucide-react'
+import { History, LocateFixed, Lock, LogOut, MessageSquareText, Play, Share2, Square, Trophy, WifiOff } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { SKI_RESORTS } from '../data/skiResorts.js'
 import { findMessage } from '../data/quickMessages.js'
@@ -12,6 +12,8 @@ import { useWakeLock } from '../hooks/useWakeLock.js'
 import { locateResort } from '../lib/courses.js'
 import { checkGeofence } from '../lib/geo.js'
 import { formatDuration } from '../lib/format.js'
+import { bestToday, buildRanking } from '../lib/ranking.js'
+import { loadRides } from '../lib/storage.js'
 import { isKakaoConfigured, loadKakao, shareRoomToKakao } from '../lib/kakao.js'
 import FriendList from './FriendList.jsx'
 import HistorySheet from './HistorySheet.jsx'
@@ -21,6 +23,7 @@ import MessageAlerts from './MessageAlerts.jsx'
 import MessageSheet from './MessageSheet.jsx'
 import PlaceBadge from './PlaceBadge.jsx'
 import PocketMode from './PocketMode.jsx'
+import RankingSheet from './RankingSheet.jsx'
 import SummarySheet from './SummarySheet.jsx'
 import { IconButton, Notice, SimulationToggle } from './ui.jsx'
 
@@ -50,11 +53,20 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
   const fixAge = now - gps.fixAt
   const speedKmh = riding && gps.fix && fixAge < SPEED_MAX_AGE_MS ? gps.fix.speedKmh : null
 
+  const [showHistory, setShowHistory] = useState(false)
+  // 저장된 기록은 라이딩이 끝나거나 기록 창을 닫을 때만 다시 읽는다 (삭제하면 랭킹도 내려간다)
+  const savedRides = useMemo(() => loadRides(), [riding, showHistory])
+  const bestOf = (simulated) => bestToday([ride, ...savedRides], now, simulated)
+
   const [pocket, setPocket] = useState(false)
   const { alerts, receive, dismiss } = useMessages(pocket)
   const room = useRoom({
     session,
     onMessage: handleMessage,
+    getRank: () => {
+      const best = bestOf(false)
+      return best && { name: session.name, color: session.color, ...best }
+    },
     getState: () => {
       const state = { name: session.name, color: session.color, riding, sim: simulation }
       if (!gps.fix) return { state, ageMs: 0 }
@@ -74,7 +86,7 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
 
   const [notice, setNotice] = useState(null) // { title, message }
   const [summary, setSummary] = useState(null)
-  const [showHistory, setShowHistory] = useState(false)
+  const [showRanking, setShowRanking] = useState(false)
   const [showInvite, setShowInvite] = useState(false)
   const [showMessages, setShowMessages] = useState(false)
   const [sendStatus, setSendStatus] = useState(null) // 전송 상태 문구
@@ -93,6 +105,30 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
     }
   }, [friends, track])
 
+  // 가상 친구의 최고 속도는 이 화면에서만 모은다
+  const [simTops, setSimTops] = useState({})
+  useEffect(() => {
+    setSimTops((tops) => {
+      const next = {}
+      for (const f of simFriends) {
+        const top = Math.round((f.speed ?? 0) * 10) / 10
+        next[f.id] = top > (tops[f.id]?.top ?? 0) ? { top, ts: f.ts } : tops[f.id]
+      }
+      return next
+    })
+  }, [simFriends])
+  const myBest = bestOf(simulation)
+  const ranking = buildRanking(
+    [
+      ...(simulation ? simFriends.map((f) => ({ id: f.id, name: f.name, color: f.color, ...simTops[f.id] })) : room.ranks),
+      ...(myBest ? [{ id: 'me', me: true, name: session.name, color: session.color, ...myBest }] : []),
+    ],
+    now,
+  )
+  const myRank = ranking.find((r) => r.me)
+  const rankText =
+    myRank && ranking.length > 1 ? `🏆 오늘 최고 ${myRank.top.toFixed(1)}km/h · ${ranking.length}명 중 ${myRank.place}위` : null
+
   const myPlace = gps.fix ? places.me : null
   const activeCourse = myPlace?.course?.kind === 'run' ? myPlace.course.name : null
   // 나와 친구가 있는 스키장의 코스만 그린다. 문자열로 비교해 매초 다시 그리지 않게 한다.
@@ -105,6 +141,7 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
       setNotice(null)
       setSummary(null)
       setShowHistory(false)
+      setShowRanking(false)
       setShowInvite(false)
       setShowMessages(false)
     }
@@ -258,6 +295,7 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
             {simulation ? '시뮬레이션 좌표' : gpsLabel}
           </p>
         </div>
+        <IconButton label="속도 랭킹" onClick={() => setShowRanking(true)}><Trophy size={24} /></IconButton>
         <IconButton label="라이딩 기록" onClick={() => setShowHistory(true)}><History size={24} /></IconButton>
         {session.code && (
           <IconButton label="친구 초대" onClick={handleInvite}><Share2 size={24} /></IconButton>
@@ -361,7 +399,17 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
           title="라이딩 완료"
           ride={summary.ride}
           warning={summary.saved ? null : '저장 공간이 부족하거나 저장이 차단되어 기록을 저장하지 못했어요.'}
+          rankText={rankText}
           onClose={() => setSummary(null)}
+        />
+      )}
+      {showRanking && (
+        <RankingSheet
+          ranking={ranking}
+          simulation={simulation}
+          shared={Boolean(session.code)}
+          failed={room.rankFailed}
+          onClose={() => setShowRanking(false)}
         />
       )}
       {showHistory && <HistorySheet onClose={() => setShowHistory(false)} />}

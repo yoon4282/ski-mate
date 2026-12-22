@@ -36,6 +36,17 @@
             "$other": { ".validate": false }
           }
         },
+        "ranks": {
+          "$uid": {
+            ".write": "auth != null && $code.matches(/^[0-9]{4}$/) && (auth.uid === $uid || (data.exists() && !newData.exists() && data.child('ts').val() < now - 86400000))",
+            ".validate": "newData.hasChildren(['name', 'color', 'top', 'ts']) && root.child('rooms/' + $code + '/createdAt').exists()",
+            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 10" },
+            "color": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 8" },
+            "top": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 150" },
+            "ts": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
+            "$other": { ".validate": false }
+          }
+        },
         "$other": { ".validate": false }
       }
     }

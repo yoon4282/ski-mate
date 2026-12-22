@@ -6,7 +6,7 @@ import { formatDate, formatDuration } from '../lib/format.js'
 import { DarkTiles } from './MapView.jsx'
 import { Sheet } from './ui.jsx'
 
-export default function SummarySheet({ title, ride, warning, onClose, children }) {
+export default function SummarySheet({ title, ride, warning, rankText, onClose, children }) {
   const hasPath = ride.path.some((segment) => segment.length > 1)
   // 이전 버전에서 저장한 기록에는 courses 가 없다
   const counts = new Map()
@@ -19,6 +19,7 @@ export default function SummarySheet({ title, ride, warning, onClose, children }
         {formatDate(ride.startedAt)} · {ride.resort}{ride.simulated && ' (시뮬레이션)'}
       </p>
       {warning && <p role="alert" className="mb-3 rounded-xl bg-amber-300 p-3 font-bold text-black">{warning}</p>}
+      {rankText && <p className="mb-3 rounded-xl border-2 border-yellow-300 p-3 text-center text-lg font-extrabold">{rankText}</p>}
       <dl className="grid grid-cols-2 gap-3">
         <Item label="최고 속도" value={ride.maxKmh.toFixed(1)} unit="km/h" highlight />
         <Item label="평균 속도" value={ride.avgKmh.toFixed(1)} unit="km/h" />

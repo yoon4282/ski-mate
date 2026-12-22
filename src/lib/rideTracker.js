@@ -2,6 +2,8 @@ import { haversineM } from './geo.js'
 
 /** 정지 중 GPS 흔들림이 거리로 쌓이지 않도록 하는 최소 이동 거리 */
 const MIN_STEP_M = 5
+/** 1초에 이보다 크게 빨라진 값은 GPS 튐으로 보고 최고 속도에 넣지 않는다 (자유낙하가 약 35) */
+const MAX_GAIN_KMH_PER_S = 30
 /** 스쳐 지나간 코스가 기록되지 않도록 하는 최소 시간 */
 const MIN_COURSE_MS = 8000
 
@@ -10,6 +12,7 @@ export function createRideTracker({ startedAt, resort = null, simulated = false 
   let maxKmh = 0
   let distanceM = 0
   let anchor = null
+  let previous = null
   let lastFixAt = startedAt
   const courses = [] // 탄 순서대로의 슬로프 이름
   let course = null // 지금 타는 코스 { name, kind, since, counted }
@@ -33,7 +36,11 @@ export function createRideTracker({ startedAt, resort = null, simulated = false 
   return {
     add(fix, now, currentCourse = null) {
       visit(currentCourse, now)
-      maxKmh = Math.max(maxKmh, fix.speedKmh)
+      if (previous && !fix.jump) {
+        const seconds = Math.max(1, (fix.time - previous.time) / 1000)
+        if (fix.speedKmh - previous.speedKmh <= MAX_GAIN_KMH_PER_S * seconds) maxKmh = Math.max(maxKmh, fix.speedKmh)
+      }
+      previous = fix
       lastFixAt = now
       const point = [Number(fix.lat.toFixed(6)), Number(fix.lng.toFixed(6))]
       if (!anchor || fix.jump) {

@@ -80,7 +80,8 @@ test('트래커: 거리/최고/평균, 정지 흔들림 무시, 점프 구간 �
   for (let t = 0; t <= 100; t++) add(t * 10, t, 36)
   add(1002, 101, 0)
   add(999, 102, 0)
-  add(9000, 103, 50, true)
+  add(9000, 103, 90, true) // 점프 직후 값은 최고 속도에서 제외
+  add(9000, 104, 50)
   const s = tr.snapshot(200000)
   assert.ok(Math.abs(s.distanceKm - 1) < 0.005, String(s.distanceKm))
   assert.equal(s.maxKmh, 50)
@@ -174,4 +175,28 @@ test('트래커: 8초 이상 탄 코스만, 리프트를 타고 다시 타면 �
   ride(run('A'), 20)
   ride(run('B'), 20)
   assert.deepEqual(tr.snapshot().courses, ['A', 'A', 'B'])
+})
+
+test('랭킹: 오늘 실제 기록만, 빠른 순, 동점은 같은 순위', async () => {
+  const { bestToday, buildRanking } = await import('../src/lib/ranking.js')
+  const now = new Date(2026, 0, 10, 15).getTime()
+  const day = 86400000
+  const ride = (maxKmh, startedAt, simulated = false) => ({ maxKmh, startedAt, simulated })
+  const rides = [null, ride(40.04, now - 1000), ride(90, now - day), ride(120, now, true), ride(55.55, now - 5000)]
+  assert.deepEqual(bestToday(rides, now, false), { top: 55.6, ts: now - 5000 })
+  assert.equal(bestToday(rides, now, true).top, 120)
+  assert.equal(bestToday([ride(0, now)], now, false), null)
+  const list = buildRanking(
+    [{ id: 'a', top: 50, ts: now }, { id: 'b', top: 60, ts: now }, { id: 'c', top: 60, ts: now - 1 }, { id: 'd', top: 99, ts: now - day }],
+    now,
+  )
+  assert.deepEqual(list.map((r) => [r.id, r.place]), [['c', 1], ['b', 1], ['a', 3]])
+})
+
+test('최고 속도: 한 번 튄 속도는 넣지 않는다', () => {
+  const tracker = createRideTracker({ startedAt: 0 })
+  const speeds = [30, 35, 120, 40, 45]
+  speeds.forEach((speedKmh, i) =>
+    tracker.add({ lat: 37.2 + i * 1e-4, lng: 128.8, accuracy: 5, time: i * 1000, speedKmh, jump: i === 0 }, i * 1000))
+  assert.equal(tracker.snapshot().maxKmh, 45)
 })

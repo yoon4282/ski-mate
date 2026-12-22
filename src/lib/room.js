@@ -46,8 +46,9 @@ async function create() {
     const code = randomCode()
     const room = (await get(ref(db, `rooms/${code}`))).val()
     const members = toMembers(room?.members)
+    const ranks = toMembers(room?.ranks)
     const cutoff = Date.now() - ROOM_TTL_MS
-    if (room && (room.createdAt > cutoff || members.some((m) => m.ts > cutoff))) continue
+    if (room && (room.createdAt > cutoff || [...members, ...ranks].some((m) => m.ts > cutoff))) continue
 
     try {
       await set(ref(db, `rooms/${code}/createdAt`), serverTimestamp())
@@ -63,6 +64,7 @@ async function create() {
         remove(ref(db, `rooms/${code}/messages/${id}`)).catch(() => {}),
       ),
     )
+    await Promise.all(ranks.map((r) => remove(ref(db, `rooms/${code}/ranks/${r.id}`)).catch(() => {})))
     return { code, uid, color: 0 }
   }
   throw new RoomError('빈 방 코드를 찾지 못했어요. 잠시 후 다시 시도해주세요.')
@@ -85,14 +87,17 @@ export const joinRoom = (code) => withTimeout(join(code)).catch((e) => { throw e
  * 방에 접속해 멤버 목록을 구독한다.
  * publish 는 연결돼 있을 때만 전송한다 (오프라인 중 전송이 쌓이지 않도록).
  */
-export function connectRoom({ code, uid, onMembers, onMessage, onConnection, onError }) {
+export function connectRoom({ code, uid, onMembers, onMessage, onRanks, onRankFailed, onConnection, onError }) {
   const meRef = ref(db, `rooms/${code}/members/${uid}`)
   const myMessageRef = ref(db, `rooms/${code}/messages/${uid}`)
+  const myRankRef = ref(db, `rooms/${code}/ranks/${uid}`)
   const seenMessages = new Map() // uid → 마지막으로 처리한 메시지 시각
   const disconnectOp = onDisconnect(meRef)
   let connected = false
   let disconnectArmed = false
   let closed = false
+  let savedRank // 서버에 있는 내 기록. 아직 모르면 undefined
+  let rankBlocked = false
   let offset = 0
   const fail = (error) => { if (!closed) onError(explain(error)) }
 
@@ -101,6 +106,7 @@ export function connectRoom({ code, uid, onMembers, onMessage, onConnection, onE
     onValue(ref(db, '.info/connected'), (s) => {
       connected = s.val() === true
       disconnectArmed = false
+      rankBlocked = false
       onConnection(connected)
     }),
     onValue(
@@ -122,6 +128,15 @@ export function connectRoom({ code, uid, onMembers, onMessage, onConnection, onE
       },
       fail,
     ),
+    onValue(
+      ref(db, `rooms/${code}/ranks`),
+      (s) => {
+        const ranks = toMembers(s.val())
+        savedRank = ranks.find((r) => r.id === uid) ?? null
+        onRanks(ranks)
+      },
+      fail,
+    ),
   ]
 
   return {
@@ -136,6 +151,16 @@ export function connectRoom({ code, uid, onMembers, onMessage, onConnection, onE
         disconnectOp.update({ online: false }).catch(fail)
       }
     },
+    /** 오늘 내 최고 기록 { name, color, top, ts }. null 이면 지운다. 바뀐 때만 전송한다. */
+    publishRank(rank) {
+      if (!connected || closed || rankBlocked || savedRank === undefined) return
+      if (rank ? savedRank?.top === rank.top && savedRank.ts === rank.ts : !savedRank) return
+      const failed = () => {
+        rankBlocked = true // 규칙이 막으면 다시 연결될 때까지 재시도하지 않는다
+        if (!closed) onRankFailed()
+      }
+      ;(rank ? set(myRankRef, rank) : remove(myRankRef)).catch(failed)
+    },
     /** 서버에 저장되면 완료된다. 실패하면 RoomError */
     async sendMessage({ type, name, color }) {
       if (!connected || closed) throw new RoomError('연결이 끊겨 보내지 못했어요. 잠시 후 다시 시도해주세요.')
@@ -145,7 +170,7 @@ export function connectRoom({ code, uid, onMembers, onMessage, onConnection, onE
         throw explain(error)
       }
     },
-    /** 명시적으로 나가면 내 위치를 즉시 삭제 */
+    /** 명시적으로 나가면 내 위치를 즉시 삭제 (랭킹 기록은 남긴다) */
     async leave() {
       closed = true
       unsubscribers.forEach((off) => off())
