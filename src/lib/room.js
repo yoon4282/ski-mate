@@ -6,6 +6,8 @@ import { pickColor } from './colors.js'
 
 /** 만든 지 하루가 지난 방 코드는 재사용할 수 있다 (database.rules.json 과 같은 값) */
 const ROOM_TTL_MS = 24 * 60 * 60 * 1000
+/** 접속이 끊겼던 사이에 온 메시지를 보여주는 시간 */
+const MESSAGE_TTL_MS = 5 * 60 * 1000
 
 export class RoomError extends Error {}
 
@@ -56,6 +58,11 @@ async function create() {
     }
     // 하루 넘게 방치된 이전 참가자의 위치를 지운다
     await Promise.all(members.map((m) => remove(ref(db, `rooms/${code}/members/${m.id}`))))
+    await Promise.all(
+      Object.keys(room?.messages ?? {}).map((id) =>
+        remove(ref(db, `rooms/${code}/messages/${id}`)).catch(() => {}),
+      ),
+    )
     return { code, uid, color: 0 }
   }
   throw new RoomError('빈 방 코드를 찾지 못했어요. 잠시 후 다시 시도해주세요.')
@@ -78,8 +85,10 @@ export const joinRoom = (code) => withTimeout(join(code)).catch((e) => { throw e
  * 방에 접속해 멤버 목록을 구독한다.
  * publish 는 연결돼 있을 때만 전송한다 (오프라인 중 전송이 쌓이지 않도록).
  */
-export function connectRoom({ code, uid, onMembers, onConnection, onError }) {
+export function connectRoom({ code, uid, onMembers, onMessage, onConnection, onError }) {
   const meRef = ref(db, `rooms/${code}/members/${uid}`)
+  const myMessageRef = ref(db, `rooms/${code}/messages/${uid}`)
+  const seenMessages = new Map() // uid → 마지막으로 처리한 메시지 시각
   const disconnectOp = onDisconnect(meRef)
   let connected = false
   let disconnectArmed = false
@@ -100,6 +109,19 @@ export function connectRoom({ code, uid, onMembers, onConnection, onError }) {
       (s) => onMembers(toMembers(s.val()).map((m) => ({ ...m, ts: m.ts - offset }))),
       fail,
     ),
+    // 사람마다 마지막 메시지 하나만 저장되므로 기록이 쌓이지 않는다
+    onValue(
+      ref(db, `rooms/${code}/messages`),
+      (s) => {
+        for (const [from, message] of Object.entries(s.val() ?? {})) {
+          if (from === uid || seenMessages.get(from) === message.ts) continue
+          seenMessages.set(from, message.ts)
+          const ts = message.ts - offset
+          if (Date.now() - ts < MESSAGE_TTL_MS) onMessage({ ...message, from, ts })
+        }
+      },
+      fail,
+    ),
   ]
 
   return {
@@ -114,12 +136,21 @@ export function connectRoom({ code, uid, onMembers, onConnection, onError }) {
         disconnectOp.update({ online: false }).catch(fail)
       }
     },
+    /** 서버에 저장되면 완료된다. 실패하면 RoomError */
+    async sendMessage({ type, name, color }) {
+      if (!connected || closed) throw new RoomError('연결이 끊겨 보내지 못했어요. 잠시 후 다시 시도해주세요.')
+      try {
+        await set(myMessageRef, { type, name, color, ts: serverTimestamp() })
+      } catch (error) {
+        throw explain(error)
+      }
+    },
     /** 명시적으로 나가면 내 위치를 즉시 삭제 */
     async leave() {
       closed = true
       unsubscribers.forEach((off) => off())
       await disconnectOp.cancel().catch(() => {})
-      await remove(meRef).catch(() => {})
+      await Promise.all([remove(meRef), remove(myMessageRef)].map((p) => p.catch(() => {})))
     },
   }
 }

@@ -25,6 +25,17 @@
             "$other": { ".validate": false }
           }
         },
+        "messages": {
+          "$uid": {
+            ".write": "auth != null && $code.matches(/^[0-9]{4}$/) && (auth.uid === $uid || (data.exists() && !newData.exists() && data.child('ts').val() < now - 86400000))",
+            ".validate": "newData.hasChildren(['type', 'name', 'color', 'ts']) && root.child('rooms/' + $code + '/createdAt').exists()",
+            "type": { ".validate": "newData.isString() && newData.val().matches(/^[a-z]{1,12}$/)" },
+            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 10" },
+            "color": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 8" },
+            "ts": { ".validate": "newData.val() === now" },
+            "$other": { ".validate": false }
+          }
+        },
         "$other": { ".validate": false }
       }
     }

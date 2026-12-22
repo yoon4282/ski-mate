@@ -1,6 +1,8 @@
-import { History, LocateFixed, LogOut, Play, Share2, Square, WifiOff } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { History, LocateFixed, LogOut, MessageSquareText, Play, Share2, Square, WifiOff } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { SKI_RESORTS } from '../data/skiResorts.js'
+import { findMessage } from '../data/quickMessages.js'
+import { useMessages } from '../hooks/useMessages.js'
 import { useNow } from '../hooks/useNow.js'
 import { useRide } from '../hooks/useRide.js'
 import { useRoom } from '../hooks/useRoom.js'
@@ -13,6 +15,8 @@ import FriendList from './FriendList.jsx'
 import HistorySheet from './HistorySheet.jsx'
 import InviteSheet from './InviteSheet.jsx'
 import MapView from './MapView.jsx'
+import MessageAlerts from './MessageAlerts.jsx'
+import MessageSheet from './MessageSheet.jsx'
 import SummarySheet from './SummarySheet.jsx'
 import { IconButton, Notice, SimulationToggle } from './ui.jsx'
 
@@ -38,8 +42,10 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
   const fixAge = now - gps.fixAt
   const speedKmh = riding && gps.fix && fixAge < SPEED_MAX_AGE_MS ? gps.fix.speedKmh : null
 
+  const { alerts, receive, dismiss } = useMessages()
   const room = useRoom({
     session,
+    onMessage: handleMessage,
     getState: () => {
       const state = { name: session.name, color: session.color, riding, sim: simulation }
       if (!gps.fix) return { state, ageMs: 0 }
@@ -61,6 +67,9 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
   const [summary, setSummary] = useState(null)
   const [showHistory, setShowHistory] = useState(false)
   const [showInvite, setShowInvite] = useState(false)
+  const [showMessages, setShowMessages] = useState(false)
+  const [sendStatus, setSendStatus] = useState(null) // 전송 상태 문구
+  const simReplyRef = useRef(null)
   const [follow, setFollow] = useState(true)
   const [focus, setFocus] = useState(null) // 친구 위치로 이동 요청 { lat, lng }
 
@@ -68,6 +77,53 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
     () => [...room.members, ...simFriends].filter((m) => m.online || now - m.ts < OFFLINE_VISIBLE_MS),
     [room.members, simFriends, now],
   )
+
+  function handleMessage(message) {
+    // 긴급 메시지가 열려 있는 창에 가려지지 않게 한다
+    if (receive(message)?.urgent) {
+      setNotice(null)
+      setSummary(null)
+      setShowHistory(false)
+      setShowInvite(false)
+      setShowMessages(false)
+    }
+  }
+
+  async function handleSend(message) {
+    setShowMessages(false)
+    setSendStatus(`‘${message.text}’ 보내는 중…`)
+    try {
+      if (session.code) {
+        await room.sendMessage({ type: message.id, name: session.name, color: session.color })
+      }
+      setSendStatus(`‘${message.text}’ 보냈어요`)
+    } catch (e) {
+      setSendStatus(null)
+      setNotice({ title: '메시지를 보내지 못했어요', message: e.message })
+      return
+    }
+    // 혼자서도 받는 화면을 테스트할 수 있게 가상 친구가 답장한다
+    const friend = simFriends[0]
+    if (friend) {
+      clearTimeout(simReplyRef.current)
+      simReplyRef.current = setTimeout(() => {
+        handleMessage({ from: friend.id, name: friend.name, color: friend.color, type: 'ok', ts: Date.now() })
+      }, 3000)
+    }
+  }
+
+  useEffect(() => () => clearTimeout(simReplyRef.current), [])
+  useEffect(() => {
+    if (!sendStatus?.endsWith('보냈어요')) return
+    const id = setTimeout(() => setSendStatus(null), 2500)
+    return () => clearTimeout(id)
+  }, [sendStatus])
+
+  function locate(friend) {
+    setFollow(false)
+    setFocus({ lat: friend.lat, lng: friend.lng })
+  }
+  const senderOf = (alert) => friends.find((f) => f.id === alert.from && f.lat !== undefined)
 
   function handleStart() {
     if (gps.status === 'denied') {
@@ -216,6 +272,11 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
             <WifiOff size={18} aria-hidden /> 연결 중
           </p>
         )}
+        {sendStatus && (
+          <p role="status" className="absolute inset-x-0 bottom-6 z-[1000] mx-auto w-fit rounded-2xl bg-white px-4 py-3 text-lg font-extrabold text-black">
+            {sendStatus}
+          </p>
+        )}
         {!follow && (
           <IconButton
             label="내 위치로 이동"
@@ -231,17 +292,24 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
         friends={friends}
         now={now}
         shared={Boolean(session.code)}
-        onSelect={(friend) => {
-          setFollow(false)
-          setFocus({ lat: friend.lat, lng: friend.lng })
-        }}
+        onSelect={locate}
       />
 
-      <div className="px-3 pt-1 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="flex gap-2 px-3 pt-1 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        {(session.code || simulation) && (
+          <button
+            type="button"
+            onClick={() => setShowMessages(true)}
+            className="grid size-24 shrink-0 place-content-center justify-items-center gap-1 rounded-3xl border-2 border-white bg-panel font-extrabold active:bg-line"
+          >
+            <MessageSquareText size={34} aria-hidden />
+            메시지
+          </button>
+        )}
         <button
           type="button"
           onClick={riding ? handleStop : handleStart}
-          className={`flex h-24 w-full items-center justify-center gap-3 rounded-3xl text-3xl font-black ${
+          className={`flex h-24 min-w-0 flex-1 items-center justify-center gap-3 rounded-3xl text-3xl font-black ${
             riding ? 'bg-red-600 text-white active:bg-red-500' : 'bg-yellow-400 text-black active:bg-yellow-300'
           }`}
         >
@@ -259,6 +327,27 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
         />
       )}
       {showHistory && <HistorySheet onClose={() => setShowHistory(false)} />}
+      <MessageAlerts
+        alerts={alerts}
+        now={now}
+        canLocate={(a) => Boolean(senderOf(a))}
+        onLocate={(a) => {
+          locate(senderOf(a))
+          dismiss(a.key)
+        }}
+        onReply={(a) => {
+          dismiss(a.key)
+          handleSend(findMessage('ok'))
+        }}
+        onDismiss={(a) => dismiss(a.key)}
+      />
+      {showMessages && (
+        <MessageSheet
+          friendCount={friends.filter((f) => f.online).length}
+          onSend={handleSend}
+          onClose={() => setShowMessages(false)}
+        />
+      )}
       {showInvite && (
         <InviteSheet
           code={session.code}
