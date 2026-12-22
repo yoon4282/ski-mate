@@ -7,16 +7,34 @@ const MAX_VISIBLE = 3
 const RANK = { urgent: 2, notice: 1 }
 const rankOf = (alert) => RANK[alert.level] ?? 0
 
-/** 받은 빠른 메시지 알림. 일반 메시지는 15초 뒤 사라지고 level 이 있는 메시지는 직접 닫을 때까지 남는다. */
-export function useMessages() {
+/**
+ * 받은 빠른 메시지 알림. 일반 메시지는 15초 뒤 사라지고 level 이 있는 메시지는 직접 닫을 때까지 남는다.
+ * paused(주머니 모드) 동안에는 사라지지 않고, 풀린 뒤부터 15초를 센다.
+ */
+export function useMessages(paused) {
   const [alerts, setAlerts] = useState([]) // { key, from, name, color, message, level, ts }
-  const timers = useRef(new Set())
-  useEffect(() => {
-    const pending = timers.current
-    return () => pending.forEach(clearTimeout)
-  }, [])
 
   const dismiss = (key) => setAlerts((list) => list.filter((a) => a.key !== key))
+
+  // 알림마다 처음 화면에 보인 시각을 기준으로 지운다
+  const shownAt = useRef(new Map())
+  useEffect(() => {
+    if (paused) {
+      shownAt.current.clear()
+      return
+    }
+    const timers = alerts
+      .filter((a) => !a.level)
+      .map((a) => {
+        if (!shownAt.current.has(a.key)) shownAt.current.set(a.key, Date.now())
+        const left = shownAt.current.get(a.key) + VISIBLE_MS - Date.now()
+        return setTimeout(() => {
+          shownAt.current.delete(a.key)
+          dismiss(a.key)
+        }, Math.max(0, left))
+      })
+    return () => timers.forEach(clearTimeout)
+  }, [alerts, paused])
 
   /** @returns 표시한 메시지 정의. 모르는 종류(이전 버전 앱)면 undefined */
   function receive({ from, name, color, type, ts }) {
@@ -29,13 +47,6 @@ export function useMessages() {
       return next.sort((a, b) => rankOf(b) - rankOf(a)).slice(0, MAX_VISIBLE)
     })
     playAlert(message.level === 'urgent')
-    if (!message.level) {
-      const id = setTimeout(() => {
-        timers.current.delete(id)
-        dismiss(alert.key)
-      }, VISIBLE_MS)
-      timers.current.add(id)
-    }
     return message
   }
 

@@ -1,4 +1,4 @@
-import { History, LocateFixed, LogOut, MessageSquareText, Play, Share2, Square, WifiOff } from 'lucide-react'
+import { History, LocateFixed, Lock, LogOut, MessageSquareText, Play, Share2, Square, WifiOff } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { SKI_RESORTS } from '../data/skiResorts.js'
 import { findMessage } from '../data/quickMessages.js'
@@ -20,6 +20,7 @@ import MapView from './MapView.jsx'
 import MessageAlerts from './MessageAlerts.jsx'
 import MessageSheet from './MessageSheet.jsx'
 import PlaceBadge from './PlaceBadge.jsx'
+import PocketMode from './PocketMode.jsx'
 import SummarySheet from './SummarySheet.jsx'
 import { IconButton, Notice, SimulationToggle } from './ui.jsx'
 
@@ -49,7 +50,8 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
   const fixAge = now - gps.fixAt
   const speedKmh = riding && gps.fix && fixAge < SPEED_MAX_AGE_MS ? gps.fix.speedKmh : null
 
-  const { alerts, receive, dismiss } = useMessages()
+  const [pocket, setPocket] = useState(false)
+  const { alerts, receive, dismiss } = useMessages(pocket)
   const room = useRoom({
     session,
     onMessage: handleMessage,
@@ -68,7 +70,7 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
       }
     },
   })
-  useWakeLock(riding)
+  const awake = useWakeLock() // 라이딩 전에도 위치 공유가 끊기지 않게 화면을 켜 둔다
 
   const [notice, setNotice] = useState(null) // { title, message }
   const [summary, setSummary] = useState(null)
@@ -301,10 +303,17 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
           </p>
         )}
         {sendStatus && (
-          <p role="status" className="absolute inset-x-0 bottom-6 z-[1000] mx-auto w-fit rounded-2xl bg-white px-4 py-3 text-lg font-extrabold text-black">
+          <p role="status" className="absolute inset-x-0 bottom-24 z-[1000] mx-auto w-fit rounded-2xl bg-white px-4 py-3 text-lg font-extrabold text-black">
             {sendStatus}
           </p>
         )}
+        <button
+          type="button"
+          onClick={() => setPocket(true)}
+          className="absolute bottom-2 left-2 z-[1000] flex h-14 items-center gap-2 rounded-2xl border-2 border-white bg-night px-4 text-lg font-extrabold active:bg-line"
+        >
+          <Lock size={22} aria-hidden /> 주머니 모드
+        </button>
         {!follow && (
           <IconButton
             label="내 위치로 이동"
@@ -385,8 +394,19 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
           onClose={() => setShowInvite(false)}
         />
       )}
-      {room.error && <Notice title="위치 공유 오류" message={room.error} onClose={room.dismissError} />}
-      {notice && <Notice {...notice} onClose={() => setNotice(null)} />}
+      {pocket && (
+        <PocketMode
+          now={now}
+          ride={ride}
+          speedKmh={speedKmh}
+          gpsLabel={simulation ? '시뮬레이션 좌표' : gpsLabel}
+          alerts={alerts}
+          awake={awake}
+          onUnlock={() => setPocket(false)}
+        />
+      )}
+      {!pocket && room.error && <Notice title="위치 공유 오류" message={room.error} onClose={room.dismissError} />}
+      {!pocket && notice && <Notice {...notice} onClose={() => setNotice(null)} />}
     </main>
   )
 }
