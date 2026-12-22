@@ -1,0 +1,48 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  --color-night: #05080f;
+  --color-panel: #101725;
+  --color-line: #2b3650;
+}
+
+html, body, #root { height: 100%; }
+
+body {
+  background: var(--color-night);
+  color: #fff;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+/* 지도: OSM 타일을 어둡게 반전 */
+.leaflet-container { background: #0b111c; font: inherit; }
+.leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(1.1) saturate(0.6); }
+.leaflet-container .leaflet-control-attribution { background: rgb(5 8 15 / 0.75); color: #cbd5e1; font-size: 10px; }
+.leaflet-container .leaflet-control-attribution a { color: #cbd5e1; }
+
+.leaflet-tooltip.name-label {
+  background: #05080f;
+  border: 2px solid var(--label-color, #fff);
+  border-radius: 8px;
+  box-shadow: none;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 1px 7px;
+}
+.leaflet-tooltip.name-label::before { display: none; }
+
+.member-dot {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 2px #05080f;
+}
+.member-dot.me { box-shadow: 0 0 0 2px #05080f, 0 0 0 7px rgb(255 255 255 / 0.35); }
+.member-dot.offline { opacity: 0.45; }

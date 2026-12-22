@@ -1,0 +1,69 @@
+import { useEffect } from 'react'
+import { MapContainer, Polyline, useMap } from 'react-leaflet'
+import { formatDate, formatDuration } from '../lib/format.js'
+import { DarkTiles } from './MapView.jsx'
+import { Sheet } from './ui.jsx'
+
+export default function SummarySheet({ title, ride, warning, onClose, children }) {
+  const hasPath = ride.path.some((segment) => segment.length > 1)
+  return (
+    <Sheet title={title} onClose={onClose}>
+      <p className="mb-3 text-slate-200">
+        {formatDate(ride.startedAt)} · {ride.simulated ? '시뮬레이션' : ride.resort}
+      </p>
+      {warning && <p role="alert" className="mb-3 rounded-xl bg-amber-300 p-3 font-bold text-black">{warning}</p>}
+      <dl className="grid grid-cols-2 gap-3">
+        <Item label="최고 속도" value={ride.maxKmh.toFixed(1)} unit="km/h" highlight />
+        <Item label="평균 속도" value={ride.avgKmh.toFixed(1)} unit="km/h" />
+        <Item label="총 거리" value={ride.distanceKm.toFixed(2)} unit="km" />
+        <Item label="주행 시간" value={formatDuration(ride.durationMs)} />
+      </dl>
+      <div className="isolate mt-3 h-56 overflow-hidden rounded-2xl border-2 border-line">
+        {hasPath ? (
+          <MapContainer
+            center={ride.path[0][0]}
+            zoom={15}
+            zoomControl={false}
+            className="h-full w-full"
+          >
+            <DarkTiles />
+            <FitPath path={ride.path} />
+            <Polyline positions={ride.path} pathOptions={{ color: '#facc15', weight: 5 }} />
+          </MapContainer>
+        ) : (
+          <p className="grid h-full place-items-center text-slate-300">기록된 이동 경로가 없어요.</p>
+        )}
+      </div>
+      {children}
+      <button type="button" onClick={onClose} className="mt-4 h-16 w-full rounded-2xl bg-white text-xl font-extrabold text-black active:bg-slate-300">
+        확인
+      </button>
+    </Sheet>
+  )
+}
+
+function Item({ label, value, unit, highlight = false }) {
+  return (
+    <div className="rounded-2xl bg-night p-3">
+      <dt className="font-bold text-slate-300">{label}</dt>
+      <dd className={`text-3xl font-black tabular-nums ${highlight ? 'text-yellow-300' : ''}`}>
+        {value}
+        {unit && <span className="ml-1 text-base font-bold text-white">{unit}</span>}
+      </dd>
+    </div>
+  )
+}
+
+/** 시트가 열려 지도 크기가 정해진 뒤에 전체 경로가 보이도록 맞춘다 */
+function FitPath({ path }) {
+  const map = useMap()
+  useEffect(() => {
+    const observer = new ResizeObserver(() => {
+      map.invalidateSize({ pan: false })
+      map.fitBounds(path.flat(), { padding: [24, 24], maxZoom: 17, animate: false })
+    })
+    observer.observe(map.getContainer())
+    return () => observer.disconnect()
+  }, [map, path])
+  return null
+}

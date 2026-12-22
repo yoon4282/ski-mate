@@ -1,0 +1,246 @@
+import { History, LocateFixed, LogOut, Play, Share2, Square, WifiOff } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { SKI_RESORTS } from '../data/skiResorts.js'
+import { useNow } from '../hooks/useNow.js'
+import { useRide } from '../hooks/useRide.js'
+import { useRoom } from '../hooks/useRoom.js'
+import { useTracking } from '../hooks/useTracking.js'
+import { useWakeLock } from '../hooks/useWakeLock.js'
+import { checkGeofence } from '../lib/geo.js'
+import { formatDuration } from '../lib/format.js'
+import FriendList from './FriendList.jsx'
+import HistorySheet from './HistorySheet.jsx'
+import MapView from './MapView.jsx'
+import SummarySheet from './SummarySheet.jsx'
+import { IconButton, Notice, SimulationToggle } from './ui.jsx'
+
+/** 이보다 오래된 좌표로는 라이딩을 시작하지 않는다 */
+const START_FIX_MAX_AGE_MS = 120000
+/** 이 시간 동안 새 좌표가 없으면 현재 속도를 표시하지 않는다 */
+const SPEED_MAX_AGE_MS = 10000
+/** 연결이 끊긴 친구의 마지막 위치를 보여주는 시간 */
+const OFFLINE_VISIBLE_MS = 30 * 60000
+
+const GPS_LABEL = {
+  searching: 'GPS 찾는 중',
+  weak: 'GPS 약함',
+  denied: '위치 권한 꺼짐',
+  unsupported: 'GPS 미지원',
+}
+
+export default function RideScreen({ session, simulation, onSimulationChange, onLeave }) {
+  const now = useNow()
+  const { ride, start, addFix, stop } = useRide()
+  const { gps, simFriends } = useTracking({ simulation, onFix: addFix })
+  const riding = ride !== null
+  const fixAge = now - gps.fixAt
+  const speedKmh = riding && gps.fix && fixAge < SPEED_MAX_AGE_MS ? gps.fix.speedKmh : null
+
+  const room = useRoom({
+    session,
+    getState: () => {
+      const state = { name: session.name, color: session.color, riding, sim: simulation }
+      if (!gps.fix) return { state, ageMs: 0 }
+      const ageMs = Math.max(0, Date.now() - gps.fixAt)
+      return {
+        state: {
+          ...state,
+          lat: gps.fix.lat,
+          lng: gps.fix.lng,
+          speed: riding && ageMs < SPEED_MAX_AGE_MS ? Math.round(gps.fix.speedKmh * 10) / 10 : 0,
+        },
+        ageMs,
+      }
+    },
+  })
+  useWakeLock(riding)
+
+  const [notice, setNotice] = useState(null) // { title, message }
+  const [summary, setSummary] = useState(null)
+  const [showHistory, setShowHistory] = useState(false)
+  const [follow, setFollow] = useState(true)
+  const [focus, setFocus] = useState(null) // 친구 위치로 이동 요청 { lat, lng }
+
+  const friends = useMemo(
+    () => [...room.members, ...simFriends].filter((m) => m.online || now - m.ts < OFFLINE_VISIBLE_MS),
+    [room.members, simFriends, now],
+  )
+
+  function handleStart() {
+    if (gps.status === 'denied') {
+      setNotice({
+        title: '위치 권한이 꺼져 있어요',
+        message: '브라우저 설정에서 이 사이트의 위치 접근을 허용한 뒤 다시 열어주세요.',
+      })
+      return
+    }
+    if (!gps.fix || Date.now() - gps.fixAt > START_FIX_MAX_AGE_MS) {
+      setNotice({ title: 'GPS 신호 없음', message: 'GPS 신호를 찾는 중입니다. 야외에서 다시 시도해주세요.' })
+      return
+    }
+    const { resort, distanceKm, inside } = checkGeofence(gps.fix, SKI_RESORTS)
+    if (!inside && !simulation) {
+      const km = distanceKm < 10 ? distanceKm.toFixed(1) : Math.round(distanceKm)
+      setNotice({
+        title: '스키장 밖이에요',
+        message: `현재 스키장이 아닙니다. 스키장 내에서 라이딩을 시작할 수 있어요.\n(가장 가까운 스키장: ${resort.name}, 약 ${km}km 떨어짐)`,
+      })
+      return
+    }
+    const fresh = Date.now() - gps.fixAt < SPEED_MAX_AGE_MS
+    start({ resort: resort.name, simulated: simulation, fix: fresh ? gps.fix : null })
+    setFollow(true)
+  }
+
+  function handleStop() {
+    const result = stop()
+    setSummary(result)
+  }
+
+  function toggleSimulation(value) {
+    if (riding) {
+      setNotice({ title: '라이딩 중이에요', message: '라이딩을 종료한 뒤 시뮬레이션 모드를 바꿀 수 있어요.' })
+      return
+    }
+    setFollow(true)
+    onSimulationChange(value)
+  }
+
+  function handleLeave() {
+    if (riding) setNotice({ title: '라이딩 중이에요', message: '라이딩을 먼저 종료한 뒤 나가주세요.' })
+    else onLeave()
+  }
+
+  async function handleShare() {
+    const url = new URL(window.location.href)
+    url.search = `?room=${session.code}`
+    url.hash = ''
+    const text = `스키메이트 방 코드 ${session.code}`
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: '스키메이트', text, url: url.href })
+      } else {
+        await navigator.clipboard.writeText(url.href)
+        setNotice({ title: '초대 링크 복사됨', message: '친구에게 붙여넣어 보내주세요.' })
+      }
+    } catch (e) {
+      if (e.name !== 'AbortError') setNotice({ title: '초대 링크', message: url.href })
+    }
+  }
+
+  const gpsLabel =
+    gps.status === 'ok'
+      ? fixAge > SPEED_MAX_AGE_MS ? 'GPS 끊김' : `GPS ±${Math.round(gps.accuracy)}m`
+      : gps.status === 'weak' ? `GPS 약함 ±${Math.round(gps.accuracy)}m` : GPS_LABEL[gps.status]
+  const gpsGood = gps.status === 'ok' && fixAge <= SPEED_MAX_AGE_MS
+
+  return (
+    <main className="mx-auto flex h-dvh max-w-2xl flex-col">
+      <header className="flex items-center gap-2 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-1">
+        <IconButton label="방 나가기" onClick={handleLeave}><LogOut size={24} /></IconButton>
+        <div className="min-w-0 flex-1 text-center leading-tight">
+          <p className="text-xl font-black tracking-wider tabular-nums">
+            {session.code ? `방 ${session.code}` : '혼자 기록'}
+          </p>
+          <p className={`text-sm font-bold ${gpsGood ? 'text-emerald-300' : 'text-amber-300'}`}>
+            {simulation ? '시뮬레이션 좌표' : gpsLabel}
+          </p>
+        </div>
+        <IconButton label="라이딩 기록" onClick={() => setShowHistory(true)}><History size={24} /></IconButton>
+        {session.code && (
+          <IconButton label="친구 초대" onClick={handleShare}><Share2 size={24} /></IconButton>
+        )}
+      </header>
+
+      <section aria-label="현재 속도" className="px-4 pb-2 text-center">
+        <p className={`leading-none font-black tabular-nums ${riding ? 'text-[6.5rem] text-yellow-300' : 'text-[4.5rem] text-slate-400'}`}>
+          {speedKmh === null ? (riding ? '--' : '0') : Math.round(speedKmh)}
+          <span className="ml-2 text-2xl font-bold text-white">km/h</span>
+        </p>
+        {riding ? (
+          <dl className="mt-2 grid grid-cols-3 gap-2">
+            <Stat label="최고 km/h" value={ride.maxKmh.toFixed(1)} />
+            <Stat label="거리 km" value={ride.distanceKm.toFixed(2)} />
+            <Stat label="주행 시간" value={formatDuration(Math.max(0, now - ride.startedAt))} />
+          </dl>
+        ) : (
+          <p className="mt-1 font-bold text-slate-200">
+            {session.code ? '위치 공유 중 · 기록 대기' : '기록 대기'}
+          </p>
+        )}
+      </section>
+
+      <section aria-label="지도" className="relative isolate min-h-0 flex-1 border-y-2 border-line">
+        <MapView
+          me={gps.fix && { ...gps.fix, name: session.name, color: session.color }}
+          friends={friends}
+          path={ride?.path}
+          follow={follow}
+          focus={focus}
+          onUserMove={() => setFollow(false)}
+        />
+        <div className="absolute top-2 left-2 z-[1000]">
+          <SimulationToggle compact checked={simulation} onChange={toggleSimulation} />
+        </div>
+        {session.code && !room.connected && (
+          <p role="status" className="absolute top-2 right-2 z-[1000] flex h-12 items-center gap-2 rounded-2xl bg-amber-300 px-3 text-sm font-bold text-black">
+            <WifiOff size={18} aria-hidden /> 연결 중
+          </p>
+        )}
+        {!follow && (
+          <IconButton
+            label="내 위치로 이동"
+            onClick={() => setFollow(true)}
+            className="absolute right-2 bottom-6 z-[1000] size-14 border-2 border-white"
+          >
+            <LocateFixed size={28} />
+          </IconButton>
+        )}
+      </section>
+
+      <FriendList
+        friends={friends}
+        now={now}
+        shared={Boolean(session.code)}
+        onSelect={(friend) => {
+          setFollow(false)
+          setFocus({ lat: friend.lat, lng: friend.lng })
+        }}
+      />
+
+      <div className="px-3 pt-1 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <button
+          type="button"
+          onClick={riding ? handleStop : handleStart}
+          className={`flex h-24 w-full items-center justify-center gap-3 rounded-3xl text-3xl font-black ${
+            riding ? 'bg-red-600 text-white active:bg-red-500' : 'bg-yellow-400 text-black active:bg-yellow-300'
+          }`}
+        >
+          {riding ? <Square size={32} fill="currentColor" aria-hidden /> : <Play size={34} fill="currentColor" aria-hidden />}
+          {riding ? '라이딩 종료' : '라이딩 하기'}
+        </button>
+      </div>
+
+      {summary && (
+        <SummarySheet
+          title="라이딩 완료"
+          ride={summary.ride}
+          warning={summary.saved ? null : '저장 공간이 부족하거나 저장이 차단되어 기록을 저장하지 못했어요.'}
+          onClose={() => setSummary(null)}
+        />
+      )}
+      {showHistory && <HistorySheet onClose={() => setShowHistory(false)} />}
+      {room.error && <Notice title="위치 공유 오류" message={room.error} onClose={room.dismissError} />}
+      {notice && <Notice {...notice} onClose={() => setNotice(null)} />}
+    </main>
+  )
+}
+
+function Stat({ label, value }) {
+  return (
+    <div className="flex flex-col-reverse rounded-xl bg-panel py-1.5">
+      <dt className="text-sm font-bold text-slate-300">{label}</dt>
+      <dd className="text-2xl font-black tabular-nums">{value}</dd>
+    </div>
+  )
+}

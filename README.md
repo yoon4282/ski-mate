@@ -1,1 +1,83 @@
-# ski-mate
+# 스키메이트
+
+스키장에서 친구들과 실시간 위치를 공유하고, **'라이딩 하기'를 눌렀을 때만** 속도와 주행을 기록하는 모바일 웹앱(PWA)입니다.
+
+React · Vite · Tailwind CSS · Lucide · Leaflet/OpenStreetMap · Firebase Realtime Database
+
+## 실행
+
+Node.js 20.19 이상(또는 22.12 이상)이 필요합니다.
+
+```bash
+npm install
+npm run dev
+```
+
+http://localhost:5173 을 엽니다. Firebase 설정 전에도 혼자 기록하기와 **시뮬레이션 모드**는 동작합니다.
+
+- `npm test` : 거리 계산, 지오펜스, GPS 필터 단위 테스트
+- `npm run build` : `dist/` 에 배포용 빌드 생성
+
+> 휴대폰 브라우저는 **HTTPS**에서만 GPS를 허용합니다. `http://192.168.x.x` 로는 GPS가 동작하지 않으니 배포한 주소에서 확인하세요.
+
+## Firebase 설정 (약 5분, 무료 요금제)
+
+1. [Firebase 콘솔](https://console.firebase.google.com)에서 **프로젝트 추가**
+2. **Realtime Database > 데이터베이스 만들기** (위치: 싱가포르 권장, **잠금 모드**로 시작)
+3. Realtime Database의 **규칙** 탭에 [`database.rules.json`](./database.rules.json) 내용을 전부 붙여넣고 **게시**
+4. **Authentication > 시작하기 > 로그인 방법 > 익명**을 **사용 설정**
+5. **프로젝트 설정(톱니바퀴) > 일반 > 내 앱**에서 웹 앱(`</>`)을 추가하고 `firebaseConfig` 값을 확인
+6. `.env` 파일을 만들어 값을 복사
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   | .env | firebaseConfig |
+   | --- | --- |
+   | `VITE_FIREBASE_API_KEY` | `apiKey` |
+   | `VITE_FIREBASE_AUTH_DOMAIN` | `authDomain` |
+   | `VITE_FIREBASE_DATABASE_URL` | `databaseURL` (2번을 먼저 해야 나타남) |
+   | `VITE_FIREBASE_PROJECT_ID` | `projectId` |
+   | `VITE_FIREBASE_APP_ID` | `appId` |
+
+7. 개발 서버를 재시작
+
+두 명 접속을 PC에서 테스트할 때는 **일반 창과 시크릿 창**을 쓰세요. 같은 브라우저의 탭끼리는 같은 사용자로 인식됩니다.
+
+웹용 Firebase 키는 빌드 결과에 포함되어 공개되는 값이며, 데이터 보호는 3번의 보안 규칙이 담당합니다.
+
+## 배포
+
+빌드가 상대 경로를 쓰므로 어느 쪽이든 경로 설정을 바꿀 필요가 없습니다.
+
+### Netlify
+
+저장소를 연결하면 `netlify.toml` 설정으로 빌드됩니다. **Site configuration > Environment variables**에 `.env`의 다섯 값을 등록한 뒤 배포하세요.
+
+### GitHub Pages
+
+1. 이 폴더를 저장소 루트로 하여 `main` 브랜치에 push
+2. **Settings > Pages > Source**를 **GitHub Actions**로 변경
+3. **Settings > Secrets and variables > Actions**에 `.env`의 다섯 값을 같은 이름으로 등록
+4. **Actions** 탭에서 워크플로를 다시 실행
+
+## 동작 기준
+
+| 항목 | 기준 | 위치 |
+| --- | --- | --- |
+| 라이딩 허용 구역 | 스키장 중심에서 3~4km | `src/data/skiResorts.js` |
+| GPS 필터 | 정확도 25m 이상, 시속 150km 초과 이동은 무시 | `src/lib/gpsFilter.js` |
+| 위치 전송 | 4초에 한 번 | `src/hooks/useRoom.js` |
+| 평균 속도 | 총 거리 ÷ 전체 주행 시간 (정지·리프트 포함) | `src/lib/rideTracker.js` |
+
+- 정확도 필터는 지도 표시와 위치 공유에도 적용됩니다. 실내나 PC에서는 'GPS 약함'으로 표시되고 위치가 잡히지 않을 수 있습니다.
+- 라이딩 중이 아닐 때는 속도를 측정·전송하지 않으며 친구에게 '대기 중'으로 보입니다.
+- 라이딩 중 앱이 종료되면 마지막 임시 저장분까지 다음 실행 때 기록으로 복구합니다.
+- 시뮬레이션 좌표도 방에 공유되며 친구 화면에 '가상'으로 표시됩니다.
+
+## 알아둘 점
+
+- **화면을 끄거나 다른 앱으로 전환하면 GPS와 위치 공유가 멈춥니다.** 웹앱의 제약입니다. 라이딩 중에는 화면이 자동으로 꺼지지 않게 유지하지만, 전원 버튼을 누르면 멈춥니다.
+- 방 코드는 4자리라 추측이 가능합니다. 코드를 아는(맞힌) 사람은 방의 위치를 볼 수 있으니 사용 후에는 방을 나가세요. 나가면 내 위치가 즉시 삭제됩니다.
+- 지도는 OpenStreetMap 공용 타일을 씁니다. 친구끼리 쓰는 규모에 적합하며, 사용자가 많아지면 별도 타일 서비스가 필요합니다.

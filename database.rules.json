@@ -1,0 +1,32 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$code": {
+        ".read": "auth != null && $code.matches(/^[0-9]{4}$/)",
+        "createdAt": {
+          ".write": "auth != null && $code.matches(/^[0-9]{4}$/) && newData.exists() && (!data.exists() || data.val() < now - 86400000)",
+          ".validate": "newData.val() === now"
+        },
+        "members": {
+          "$uid": {
+            ".write": "auth != null && $code.matches(/^[0-9]{4}$/) && (auth.uid === $uid || (data.exists() && !newData.exists() && data.child('ts').val() < now - 86400000))",
+            ".validate": "newData.hasChildren(['name', 'color', 'ts', 'online']) && root.child('rooms/' + $code + '/createdAt').exists()",
+            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 10" },
+            "color": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 8" },
+            "ts": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
+            "online": { ".validate": "newData.isBoolean()" },
+            "riding": { ".validate": "newData.isBoolean()" },
+            "sim": { ".validate": "newData.isBoolean()" },
+            "lat": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+            "lng": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+            "speed": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 150" },
+            "$other": { ".validate": false }
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}
