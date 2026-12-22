@@ -1,5 +1,5 @@
 import L from 'leaflet'
-import { memo, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import { Marker, Polyline, useMap, useMapEvents } from 'react-leaflet'
 import { SKI_COURSES } from '../data/skiCourses.js'
 import { levelColor } from '../lib/courses.js'
@@ -22,6 +22,8 @@ export default memo(function CourseLayer({ resortId, activeName }) {
   const map = useMap()
   const [zoom, setZoom] = useState(() => map.getZoom())
   useMapEvents({ zoomend: () => setZoom(map.getZoom()) })
+  // 이벤트 등록 전에 지도가 이미 확대됐을 수 있어 한 번 더 읽는다
+  useEffect(() => setZoom(map.getZoom()), [map])
 
   const { runs, lifts } = SKI_COURSES[resortId]
   const labels = useMemo(

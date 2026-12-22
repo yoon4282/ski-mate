@@ -154,5 +154,5 @@ export function createCourseMatcher() {
 export const courseLabel = (course) => course.name ?? (course.kind === 'lift' ? '리프트' : '슬로프')
 
 /** 난이도 색 (어두운 지도에서 보이도록 최상급은 검정 대신 보라) */
-export const LEVEL_COLORS = { 초급: '#4ade80', 중급: '#60a5fa', 상급: '#f87171', 최상급: '#e879f9' }
+export const LEVEL_COLORS = { 초급: '#4ade80', 초중급: '#a3e635', 중급: '#60a5fa', 중상급: '#22d3ee', 상급: '#f87171', 최상급: '#e879f9' }
 export const levelColor = (level) => LEVEL_COLORS[level] ?? '#cbd5e1'

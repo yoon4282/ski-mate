@@ -19,7 +19,7 @@ const RENAME = {
     Blues: '블루스', Rock: '락', Classic: '클래식', Reggae: '레게', Jazz: '재즈',
     Techno: '테크노', Funky: '펑키', 'Hip-hop': '힙합', Ballards: '발라드',
   },
-  // 지도에 등록된 이름을 공식 자료에서 확인할 수 없어 표시하지 않는다
+  // OSM 이름이 실제와 달라 쓰지 않는다. 실제 이름은 아래 WAYS 에서 지정
   konjiam: { 'Daebang-eo': null, Gwamegi: null, 'Godeung-eo': null, Gaori: null, Imyeonsu: null },
   elysian: {
     Dragon: '드래곤', Rabbit: '래빗', Deer: '디어', Horse: '호스', Pegasus: '페가수스',
@@ -27,7 +27,33 @@ const RENAME = {
   },
 }
 
-const LEVELS = ['최상급', '상급', '중급', '초급']
+/**
+ * OSM 이름이 없거나 틀린 곳은 way 번호로 직접 지정한다.
+ *  - { name, level } : 그대로 적용
+ *  - { splitAt, parts } : 한 선에 두 코스가 이어진 경우 splitAt 지점에서 나눈다 (내리막 순서)
+ */
+const WAYS = {
+  // 곤지암
+  469518154: { name: '씽큐2', level: '중급' },
+  826463999: { name: '씽큐1', level: '상급' },
+  469518155: { name: '퓨리케어2', level: '중상급' },
+  826463998: { name: '익시오', level: '초중급' },
+  469518152: { name: 'CNP1', level: '초중급' },
+  469518153: { name: 'CNP2', level: '상급' },
+  469518151: { name: '퓨리케어3', level: '초중급' },
+  826464000: { splitAt: [37.33295, 127.28881], parts: [{ name: null, level: '상급' }, { name: 'CNP2', level: '상급' }] },
+  826464001: { splitAt: [37.33043, 127.28387], parts: [{ name: '퓨리케어', level: '중상급' }, { name: '퓨리케어3', level: '초중급' }] },
+  486063094: { name: '휘센 리프트' },
+  945151678: { name: '와이낫 리프트' },
+  945151680: { name: '씽큐 리프트' },
+  945151681: { name: '그램 리프트' },
+  945151682: { name: 'CNP 리프트' },
+}
+
+/** OSM 에 슬로프가 없는 곳은 나란히 놓인 리프트 선을 거꾸로 써서 대신한다 */
+const ALONG_LIFT = { konjiam: [{ name: '그램', level: '초급', lift: '휘센 리프트' }] }
+
+const LEVELS = ['최상급', '중상급', '초중급', '상급', '중급', '초급']
 const TAG_LEVEL = { novice: '초급', easy: '초급', intermediate: '중급', advanced: '상급', expert: '최상급', freeride: '최상급' }
 const LIFTS = new Set(['chair_lift', 'gondola', 'cable_car', 'mixed_lift', 't-bar', 'drag_lift', 'magic_carpet'])
 
@@ -99,29 +125,43 @@ async function build(resort) {
   const nodes = new Map(elements.filter((e) => e.type === 'node').map((n) => [n.id, { lat: n.lat, lng: n.lon }]))
   const ways = elements
     .filter((e) => e.type === 'way' && e.tags)
-    .map((w) => ({ tags: w.tags, closed: w.nodes[0] === w.nodes.at(-1), line: w.nodes.map((id) => nodes.get(id)).filter(Boolean) }))
+    .map((w) => ({ id: w.id, tags: w.tags, closed: w.nodes[0] === w.nodes.at(-1), line: w.nodes.map((id) => nodes.get(id)).filter(Boolean) }))
     .filter((w) => w.line.length > 1 && inResort(resort.id, w.line))
 
   const runs = new Map()
   const lifts = []
   const skipped = []
-  for (const { tags, closed, line } of ways) {
+  function addRun({ name, level }, line) {
+    const key = name ?? `unnamed-${runs.size}`
+    const run = runs.get(key) ?? { name, level: null, lines: [] }
+    run.level ??= level
+    run.lines.push(pack(line))
+    runs.set(key, run)
+  }
+  for (const { id, tags, closed, line } of ways) {
+    const fixed = WAYS[id]
     const type = tags['piste:type']
     if (LIFTS.has(tags.aerialway)) {
       if ((await elevation(line[0])) > (await elevation(line.at(-1)))) line.reverse()
-      lifts.push({ name: liftName(tags), lines: [pack(line)] })
+      lifts.push({ name: fixed?.name ?? liftName(tags), lines: [pack(line)] })
     } else if (type === 'downhill' || type === 'yes' || type === 'snow_park') {
       const { name, level } = parseName(tags.name ?? tags['piste:name'], resort.id)
       // 면(area)으로 그려진 슬로프는 중심선이 없어 판별에 쓸 수 없다
       if (closed) { skipped.push(name); continue }
       if (!name && lengthOf(line) < 100) continue
       if ((await elevation(line[0])) < (await elevation(line.at(-1)))) line.reverse()
-      const key = name ?? `unnamed-${runs.size}`
-      const run = runs.get(key) ?? { name, level: null, lines: [] }
-      run.level ??= level ?? TAG_LEVEL[tags['piste:difficulty']] ?? null
-      run.lines.push(pack(line))
-      runs.set(key, run)
+      if (fixed?.parts) {
+        const at = { lat: fixed.splitAt[0], lng: fixed.splitAt[1] }
+        const cut = line.reduce((best, p, i) => (haversineM(p, at) < haversineM(line[best], at) ? i : best), 0)
+        addRun(fixed.parts[0], line.slice(0, cut + 1))
+        addRun(fixed.parts[1], line.slice(cut))
+      } else {
+        addRun(fixed ?? { name, level: level ?? TAG_LEVEL[tags['piste:difficulty']] ?? null }, line)
+      }
     }
+  }
+  for (const { name, level, lift } of ALONG_LIFT[resort.id] ?? []) {
+    runs.set(name, { name, level, lines: [lifts.find((l) => l.name === lift).lines[0].toReversed()] })
   }
   const lost = skipped.filter((n) => n && !runs.has(n))
   console.log(
