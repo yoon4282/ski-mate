@@ -209,3 +209,18 @@ test('최고 속도: 한 번 튄 속도는 넣지 않는다', () => {
     tracker.add({ lat: 37.2 + i * 1e-4, lng: 128.8, accuracy: 5, time: i * 1000, speedKmh, jump: i === 0 }, i * 1000))
   assert.equal(tracker.snapshot().maxKmh, 45)
 })
+
+test('코스 판별: 멈춘 뒤 시각이 조금 뒤로 가도 코스를 유지한다', () => {
+  const step = createSimulation(SKI_RESORTS[0])
+  const m = createCourseMatcher()
+  let pos
+  let place
+  for (let t = 0; t < 20; t++) {
+    pos = step(t * 1000, t ? 1 : 0).raw
+    place = m.update({ lat: pos.lat, lng: pos.lng, time: t * 1000 })
+  }
+  assert.ok(place.course)
+  const again = m.update({ lat: pos.lat, lng: pos.lng, time: 18999 })
+  assert.equal(again.course?.name, place.course.name)
+  assert.equal(m.update({ lat: pos.lat, lng: pos.lng, time: 18998 }).course?.name, place.course.name)
+})

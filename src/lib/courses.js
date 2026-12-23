@@ -14,6 +14,7 @@ const LEAVE_MS = 12000
 const HEADING_WINDOW_MS = 20000
 const HEADING_MIN_M = 15
 const GAP_MS = 60000
+const CLOCK_JITTER_MS = 5000
 
 const M_PER_DEG = 111195
 
@@ -112,6 +113,8 @@ export function createCourseMatcher() {
     update({ lat, lng, time }) {
       const found = locateResort({ lat, lng })
       const last = history.at(-1)
+      // 멈춘 친구의 같은 좌표가 몇 ms 이른 시각으로 다시 올 수 있다. 처음부터 다시 판별하지 않고 무시한다.
+      if (last && time <= last.time && last.time - time < CLOCK_JITTER_MS) return place
       if (found !== resort || (last && (time < last.time || time - last.time > GAP_MS))) reset(found)
       if (!resort) return (place = null)
 
