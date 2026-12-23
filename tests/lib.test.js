@@ -89,19 +89,28 @@ test('트래커: 거리/최고/평균, 정지 흔들림 무시, 점프 구간 �
   assert.equal(s.path.length, 2)
 })
 
-test('시뮬레이션: 필터를 통과하고 친구 2명이 움직인다', () => {
-  const step = createSimulation(SKI_RESORTS[0])
-  const f = createGpsFilter()
-  const first = step(0, 0)
-  assert.equal(first.friends.length, 2)
-  let last
-  for (let t = 1; t <= 900; t++) {
-    last = step(t * 1000, 1)
-    assert.equal(f.push(last.raw).ok, true)
-    assert.ok(checkGeofence(last.raw, SKI_RESORTS).inside)
-  }
-  assert.notEqual(first.friends[0].lat, last.friends[0].lat)
-})
+for (const resort of SKI_RESORTS) {
+  test(`시뮬레이션 ${resort.name}: 필터 통과, 스키장 안, 코스와 리프트를 모두 탄다`, () => {
+    const step = createSimulation(resort)
+    const f = createGpsFilter()
+    const matchers = [createCourseMatcher(), createCourseMatcher(), createCourseMatcher()]
+    const seen = [new Set(), new Set(), new Set()]
+    let named = 0
+    for (let t = 0; t <= 900; t++) {
+      const { raw, friends } = step(t * 1000, t ? 1 : 0)
+      assert.equal(f.push(raw).ok, true)
+      assert.equal(friends.length, 2)
+      ;[raw, ...friends].forEach((p, i) => {
+        const place = matchers[i].update({ lat: p.lat, lng: p.lng, time: t * 1000 })
+        assert.equal(place?.resort.id, resort.id)
+        if (place.course) seen[i].add(place.course.kind)
+        if (i === 0 && place.course) named++
+      })
+    }
+    for (const kinds of seen) assert.deepEqual([...kinds].sort(), ['lift', 'run'])
+    assert.ok(named > 700, `코스 표시 ${named}/900초`)
+  })
+}
 
 test('경로 솎아내기: 양 끝점 유지', () => {
   const seg = Array.from({ length: 5001 }, (_, i) => [i, i])

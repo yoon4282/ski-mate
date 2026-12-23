@@ -4,12 +4,12 @@ import { isFirebaseConfigured } from '../firebase.js'
 import { isKakaoInApp, openInDefaultBrowser } from '../lib/kakao.js'
 import { loadName } from '../lib/storage.js'
 import HistorySheet from './HistorySheet.jsx'
-import { IconButton, SimulationToggle } from './ui.jsx'
+import { IconButton, SimResortSelect, SimulationToggle } from './ui.jsx'
 
 const primary = 'bg-yellow-400 text-black active:bg-yellow-300'
 const secondary = 'border-2 border-white bg-transparent text-white active:bg-line'
 
-export default function Home({ initialCode, recovered, simulation, onSimulationChange, onEnter }) {
+export default function Home({ initialCode, recovered, simulation, onSimulationChange, simResortId, onSimResortChange, onEnter }) {
   const [name, setName] = useState(loadName)
   const [code, setCode] = useState(initialCode)
   const [busy, setBusy] = useState(null) // 'create' | 'join'
@@ -120,6 +120,9 @@ export default function Home({ initialCode, recovered, simulation, onSimulationC
 
       <div className="mt-auto">
         <SimulationToggle checked={simulation} onChange={onSimulationChange} />
+        {simulation && (
+          <div className="mt-2"><SimResortSelect value={simResortId} onChange={onSimResortChange} /></div>
+        )}
         <p className="mt-4 text-sm break-keep text-slate-300">
           방에 있는 동안 같은 코드를 아는 사람에게 내 위치가 보이고, 방을 나가면 즉시 삭제됩니다.
         </p>

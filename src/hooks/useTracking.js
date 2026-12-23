@@ -9,7 +9,7 @@ const IDLE = { status: 'searching', fix: null, fixAt: 0, accuracy: null }
  * 실제 GPS 또는 시뮬레이션 좌표를 같은 필터에 통과시켜 제공한다.
  * status: 'searching' | 'weak'(정확도 25m 이상) | 'ok' | 'denied' | 'unsupported'
  */
-export function useTracking({ simulation, onFix }) {
+export function useTracking({ simulation, simResortId, onFix }) {
   const [gps, setGps] = useState(IDLE)
   const [simFriends, setSimFriends] = useState([])
   const onFixRef = useRef(onFix)
@@ -32,7 +32,7 @@ export function useTracking({ simulation, onFix }) {
     }
 
     if (simulation) {
-      const step = createSimulation(SKI_RESORTS.find((r) => r.id === 'high1'))
+      const step = createSimulation(SKI_RESORTS.find((r) => r.id === simResortId))
       let last = Date.now()
       const tick = () => {
         const now = Date.now()
@@ -66,7 +66,7 @@ export function useTracking({ simulation, onFix }) {
       { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 },
     )
     return () => navigator.geolocation.clearWatch(id)
-  }, [simulation])
+  }, [simulation, simResortId])
 
   return { gps, simFriends }
 }

@@ -25,7 +25,7 @@ import PlaceBadge from './PlaceBadge.jsx'
 import PocketMode from './PocketMode.jsx'
 import RankingSheet from './RankingSheet.jsx'
 import SummarySheet from './SummarySheet.jsx'
-import { IconButton, Notice, SimulationToggle } from './ui.jsx'
+import { IconButton, Notice, SimResortSelect, SimulationToggle } from './ui.jsx'
 
 /** 이보다 오래된 좌표로는 라이딩을 시작하지 않는다 */
 const START_FIX_MAX_AGE_MS = 120000
@@ -41,12 +41,13 @@ const GPS_LABEL = {
   unsupported: 'GPS 미지원',
 }
 
-export default function RideScreen({ session, simulation, onSimulationChange, onLeave }) {
+export default function RideScreen({ session, simulation, onSimulationChange, simResortId, onSimResortChange, onLeave }) {
   const now = useNow()
   const { ride, start, addFix, stop } = useRide()
   const { places, track, forget } = usePlaces()
   const { gps, simFriends } = useTracking({
     simulation,
+    simResortId,
     onFix: (fix, at) => addFix(fix, at, track('me', fix)?.course),
   })
   const riding = ride !== null
@@ -229,6 +230,12 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
     onSimulationChange(value)
   }
 
+  function changeSimResort(id) {
+    setFollow(true)
+    forget('me')
+    onSimResortChange(id)
+  }
+
   function handleLeave() {
     if (riding) setNotice({ title: '라이딩 중이에요', message: '라이딩을 먼저 종료한 뒤 나가주세요.' })
     else onLeave()
@@ -332,8 +339,9 @@ export default function RideScreen({ session, simulation, onSimulationChange, on
           focus={focus}
           onUserMove={() => setFollow(false)}
         />
-        <div className="absolute top-2 left-2 z-[1000]">
+        <div className="absolute top-2 left-2 z-[1000] flex flex-col gap-2">
           <SimulationToggle compact checked={simulation} onChange={toggleSimulation} />
+          {simulation && !riding && <SimResortSelect compact value={simResortId} onChange={changeSimResort} />}
         </div>
         {session.code && !room.connected && (
           <p role="status" className="absolute top-2 right-2 z-[1000] flex h-12 items-center gap-2 rounded-2xl bg-amber-300 px-3 text-sm font-bold text-black">

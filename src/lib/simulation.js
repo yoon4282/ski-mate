@@ -1,25 +1,10 @@
-/** 시뮬레이션 모드: 하이원의 실제 코스를 활강 → 리프트로 올라가기를 반복하는 나와 친구 2명 */
-import { SKI_COURSES } from '../data/skiCourses.js'
+/** 시뮬레이션 모드: 고른 스키장의 실제 코스를 활강 → 리프트로 올라가기를 반복하는 나와 친구 2명 */
+import { findRoutes } from './simRoutes.js'
 
 const M_PER_DEG_LAT = 111195
 const metersPerLng = (center) => M_PER_DEG_LAT * Math.cos((center.lat * Math.PI) / 180)
 
-const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
-
-/** 실제 슬로프(runs)를 이어 내려온 뒤 리프트로 돌아오는 순환 코스. 좌표는 중심 기준 미터 */
-function buildCourse(center, { runs, lift }) {
-  const { runs: allRuns, lifts } = SKI_COURSES[center.id]
-  const toMeters = ([lat, lng]) => [(lng - center.lng) * metersPerLng(center), (lat - center.lat) * M_PER_DEG_LAT]
-  const up = lifts.find((l) => l.name === lift).lines[0].map(toMeters)
-  const down = runs.flatMap((name) => allRuns.find((r) => r.name === name).lines[0]).map(toMeters)
-
-  // 리프트에서 내린 곳과 가장 가까운 지점부터 타고 내려온다
-  const top = up.at(-1)
-  const startIndex = down.reduce((best, p, i) => (distance(p, top) < distance(down[best], top) ? i : best), 0)
-  const points = down.slice(startIndex)
-  const downCount = points.length
-  points.push(...up, points[0])
-
+function buildCourse({ points, downCount }) {
   const cumulative = [0]
   for (let i = 1; i < points.length; i++) {
     const [ax, ay] = points[i - 1]
@@ -30,7 +15,7 @@ function buildCourse(center, { runs, lift }) {
 }
 
 function createSkier(center, route, { startAt = 0, topKmh }) {
-  const course = buildCourse(center, route)
+  const course = buildCourse(route)
   let s = course.total * startAt
   let clock = 0
 
@@ -59,18 +44,13 @@ function createSkier(center, route, { startAt = 0, topKmh }) {
   }
 }
 
-/** center: SKI_RESORTS 의 하이원 */
-export function createSimulation(center) {
-  const me = createSkier(center, { runs: ['제우스2', '제우스3'], lift: '제우스 리프트' }, { topKmh: 52 })
+/** resort: SKI_RESORTS 의 한 곳. 쉬운 코스는 지연, 중간은 나, 어려운 코스는 민수가 탄다. */
+export function createSimulation(resort) {
+  const [easy, middle, hard] = findRoutes(resort)
+  const me = createSkier(resort, middle, { topKmh: 52 })
   const friends = [
-    {
-      id: 'sim-1', name: '가상친구 민수', color: 5,
-      step: createSkier(center, { runs: ['아테나2'], lift: '아테나 리프트' }, { topKmh: 64, startAt: 0.2 }),
-    },
-    {
-      id: 'sim-2', name: '가상친구 지연', color: 4,
-      step: createSkier(center, { runs: ['빅토리아1'], lift: '빅토리아 리프트' }, { topKmh: 38, startAt: 0.4 }),
-    },
+    { id: 'sim-1', name: '가상친구 민수', color: 5, step: createSkier(resort, hard, { topKmh: 64, startAt: 0.2 }) },
+    { id: 'sim-2', name: '가상친구 지연', color: 4, step: createSkier(resort, easy, { topKmh: 38, startAt: 0.4 }) },
   ]
   let lastFriends = []
   let friendsAt = -Infinity

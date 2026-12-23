@@ -1,5 +1,6 @@
-import { X } from 'lucide-react'
+import { ChevronDown, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
+import { SKI_RESORTS } from '../data/skiResorts.js'
 
 /** 아래에서 올라오는 전체 폭 패널 */
 export function Sheet({ title, onClose, children }) {
@@ -86,5 +87,23 @@ export function SimulationToggle({ checked, onChange, compact = false }) {
         <span className="size-5 rounded-full bg-white" />
       </span>
     </button>
+  )
+}
+
+export function SimResortSelect({ value, onChange, compact = false }) {
+  return (
+    <span className="relative block">
+      <select
+        aria-label="시뮬레이션 스키장"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={`w-full appearance-none rounded-2xl border-2 border-violet-400 pr-10 font-bold text-white ${
+          compact ? 'h-12 bg-night pl-3 text-base' : 'h-16 bg-panel pl-4 text-lg'
+        }`}
+      >
+        {SKI_RESORTS.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+      </select>
+      <ChevronDown className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2" size={22} aria-hidden />
+    </span>
   )
 }

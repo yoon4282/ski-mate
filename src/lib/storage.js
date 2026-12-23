@@ -1,5 +1,6 @@
 const RIDES = 'skimate:rides'
 const DRAFT = 'skimate:draft'
+const SIM_RESORT = 'skimate:simResort'
 const NAME = 'skimate:name'
 const MAX_POINTS = 1000
 
@@ -55,6 +56,10 @@ export function recoverDraft() {
   clearDraft()
   return draft.distanceKm > 0 ? draft : null
 }
+
+/** 시뮬레이션에서 마지막으로 고른 스키장 */
+export const loadSimResort = () => read(SIM_RESORT, null)
+export const saveSimResort = (id) => write(SIM_RESORT, id)
 
 export const loadName = () => read(NAME, '')
 export const saveName = (name) => write(NAME, name)
