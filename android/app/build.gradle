@@ -1,0 +1,37 @@
+plugins { id 'com.android.application' }
+
+// 배포용 서명 정보는 환경 변수로만 받는다 (저장소에 비밀번호를 넣지 않는다)
+def keyFile = System.getenv('SKIMATE_KEYSTORE')
+
+android {
+    namespace 'io.github.yoon4282.skimate'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'io.github.yoon4282.skimate'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+    }
+    signingConfigs {
+        release {
+            if (keyFile) {
+                storeFile file(keyFile)
+                storeType 'PKCS12'
+                storePassword System.getenv('SKIMATE_KEY_PASSWORD')
+                keyAlias 'skimate'
+                keyPassword System.getenv('SKIMATE_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release { if (keyFile) signingConfig signingConfigs.release }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies { implementation 'androidx.webkit:webkit:1.12.1' }
