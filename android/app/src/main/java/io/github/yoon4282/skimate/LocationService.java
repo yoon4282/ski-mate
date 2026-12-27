@@ -1,5 +1,6 @@
 package io.github.yoon4282.skimate;
 
+import android.annotation.SuppressLint;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -47,7 +48,7 @@ public class LocationService extends Service implements LocationListener {
             }
             if (!started) begin();
             started = true;
-        } catch (RuntimeException e) { // 권한이 없거나 백그라운드에서 시작을 막은 경우
+        } catch (SecurityException | IllegalStateException e) { // 권한이 없거나 백그라운드에서 시작을 막은 경우
             Log.e(TAG, "위치 서비스를 시작하지 못함", e);
             report("denied");
             stopSelf();
@@ -55,6 +56,8 @@ public class LocationService extends Service implements LocationListener {
         return START_NOT_STICKY; // 화면 없이 서비스만 되살아나도 할 일이 없다
     }
 
+    /** 권한은 MainActivity 가 확인하고 부르며, 그 사이 취소되면 onStartCommand 에서 처리한다 */
+    @SuppressLint("MissingPermission")
     private void begin() {
         manager = getSystemService(LocationManager.class);
         if (Build.VERSION.SDK_INT >= 31 && manager.hasProvider(LocationManager.FUSED_PROVIDER)) {
