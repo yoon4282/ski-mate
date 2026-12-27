@@ -1,13 +1,17 @@
-import { History, LoaderCircle, MountainSnow } from 'lucide-react'
+import { Download, History, LoaderCircle, MountainSnow } from 'lucide-react'
 import { useState } from 'react'
 import { isFirebaseConfigured } from '../firebase.js'
 import { isKakaoInApp, openInDefaultBrowser } from '../lib/kakao.js'
 import { loadName } from '../lib/storage.js'
 import HistorySheet from './HistorySheet.jsx'
+import { isNative } from '../lib/native.js'
 import { IconButton, SimResortSelect, SimulationToggle } from './ui.jsx'
 
 const primary = 'bg-yellow-400 text-black active:bg-yellow-300'
 const secondary = 'border-2 border-white bg-transparent text-white active:bg-line'
+
+/** 안드로이드 브라우저로 접속한 사람에게만 앱을 권한다 */
+const offerApp = !isNative && /Android/i.test(navigator.userAgent)
 
 export default function Home({ initialCode, recovered, simulation, onSimulationChange, simResortId, onSimResortChange, onEnter }) {
   const [name, setName] = useState(loadName)
@@ -119,6 +123,18 @@ export default function Home({ initialCode, recovered, simulation, onSimulationC
       </form>
 
       <div className="mt-auto">
+        {offerApp && (
+          <a
+            href="https://github.com/yoon4282/ski-mate/releases/latest/download/ski-mate.apk"
+            className="mb-3 flex items-center gap-3 rounded-2xl border-2 border-emerald-400 bg-panel p-4 active:bg-line"
+          >
+            <Download className="shrink-0 text-emerald-300" size={28} aria-hidden />
+            <span>
+              <span className="block text-lg font-bold">갤럭시 앱 설치</span>
+              <span className="mt-0.5 block text-sm break-keep text-slate-300">화면을 꺼도 위치 공유와 기록이 계속돼요</span>
+            </span>
+          </a>
+        )}
         <SimulationToggle checked={simulation} onChange={onSimulationChange} />
         {simulation && (
           <div className="mt-2"><SimResortSelect value={simResortId} onChange={onSimResortChange} /></div>

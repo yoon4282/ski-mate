@@ -101,6 +101,15 @@ http://localhost:5173 을 엽니다. Firebase 설정 전에도 혼자 기록하�
 - 방 코드는 4자리라 추측이 가능합니다. 코드를 아는(맞힌) 사람은 방의 위치를 볼 수 있으니 사용 후에는 방을 나가세요. 나가면 내 위치가 즉시 삭제됩니다.
 - 지도는 OpenStreetMap 공용 타일을 씁니다. 친구끼리 쓰는 규모에 적합하며, 사용자가 많아지면 별도 타일 서비스가 필요합니다.
 
+## 갤럭시(안드로이드) 앱
+
+`android/`는 배포된 웹앱(https://yoon4282.github.io/ski-mate/)을 띄우고, 화면이 꺼져도 도는 위치 서비스와 메시지 알림을 더한 앱입니다. 웹앱을 고쳐 배포하면 앱에도 바로 반영되고, `android/`를 바꿨을 때만 APK를 새로 설치하면 됩니다.
+
+- 내려받기: [Releases](https://github.com/yoon4282/ski-mate/releases/latest)의 `ski-mate.apk`
+- 빌드: JDK 17 이상과 Android SDK 35가 필요합니다. `cd android && gradle assembleDebug`
+- 배포용 빌드: 서명 키 파일 경로를 `SKIMATE_KEYSTORE`, 비밀번호를 `SKIMATE_KEY_PASSWORD`로 넘기고 `versionCode`를 올린 뒤 `gradle assembleRelease`. **처음과 같은 키로 서명해야** 기존 앱 위에 업데이트됩니다. 키와 비밀번호는 저장소에 올리지 마세요.
+- 검사: `android/`가 바뀌면 GitHub Actions가 에뮬레이터에서 화면을 끄고 위치 전송이 이어지는지 확인합니다(`android/test/background.mjs`).
+
 ## 데이터 출처
 
 지도와 코스 데이터(`src/data/skiCourses.js`): © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL
