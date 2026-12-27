@@ -125,7 +125,8 @@ export default function Home({ initialCode, recovered, simulation, onSimulationC
       <div className="mt-auto">
         {offerApp && (
           <a
-            href="https://github.com/yoon4282/ski-mate/releases/latest/download/ski-mate.apk"
+            href="./ski-mate.apk"
+            download
             className="mb-3 flex items-center gap-3 rounded-2xl border-2 border-emerald-400 bg-panel p-4 active:bg-line"
           >
             <Download className="shrink-0 text-emerald-300" size={28} aria-hidden />

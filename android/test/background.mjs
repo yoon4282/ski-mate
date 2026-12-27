@@ -122,7 +122,7 @@ try {
   ok(await page.getByRole('alert').getByText('도와줘').first().isVisible(), '화면을 켜면 메시지가 남아 있음')
   const after = (await page.getByLabel('현재 속도').innerText()).replace(/\n/g, ' ')
   console.log('화면 켠 뒤:', after)
-  const km = Number(after.match(/거리 km\s+([\d.]+)|([\d.]+)\s+거리 km/)?.slice(1).find(Boolean))
+  const km = Number(after.match(/거리 km\s+([\d.]+)/)?.[1])
   ok(km > SCREEN_OFF_MIN * 0.3, `화면이 꺼진 동안에도 거리 기록 ${km}km`)
   await shot('awake')
   await page.getByRole('button', { name: '닫기' }).first().click()

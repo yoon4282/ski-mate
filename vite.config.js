@@ -17,6 +17,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,json}'],
         // ?room=1234 로 열어도 오프라인 캐시된 index.html 을 사용
         ignoreURLParametersMatching: [/^room$/],
+        navigateFallbackDenylist: [/\.apk$/], // 앱 내려받기는 가로채지 않는다
         runtimeCaching: [
           {
             // 한 번 본 지도 타일을 저장해 슬로프에서 신호가 약할 때도 표시
