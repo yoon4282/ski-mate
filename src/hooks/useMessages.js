@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { findMessage } from '../data/quickMessages.js'
 import { playAlert } from '../lib/alertSound.js'
+import { isAppActive, notifyNative, onAppActive } from '../lib/native.js'
 
 const VISIBLE_MS = 15000
 const MAX_VISIBLE = 3
@@ -9,9 +10,11 @@ const rankOf = (alert) => RANK[alert.level] ?? 0
 
 /**
  * 받은 빠른 메시지 알림. 일반 메시지는 15초 뒤 사라지고 level 이 있는 메시지는 직접 닫을 때까지 남는다.
- * paused(주머니 모드) 동안에는 사라지지 않고, 풀린 뒤부터 15초를 센다.
+ * paused(주머니 모드)이거나 안드로이드 앱이 화면에 없는 동안에는 사라지지 않고, 풀린 뒤부터 15초를 센다.
  */
-export function useMessages(paused) {
+export function useMessages(pocket) {
+  const active = useSyncExternalStore(onAppActive, isAppActive)
+  const paused = pocket || !active
   const [alerts, setAlerts] = useState([]) // { key, from, name, color, message, level, ts }
 
   const dismiss = (key) => setAlerts((list) => list.filter((a) => a.key !== key))
@@ -46,7 +49,9 @@ export function useMessages(paused) {
       const next = [alert, ...list.filter((a) => a.from !== from || rankOf(a) > rankOf(alert))]
       return next.sort((a, b) => rankOf(b) - rankOf(a)).slice(0, MAX_VISIBLE)
     })
-    playAlert(message.level === 'urgent')
+    const urgent = message.level === 'urgent'
+    if (isAppActive()) playAlert(urgent)
+    else notifyNative({ from, title: name, body: `${message.emoji} ${message.text}`, urgent })
     return message
   }
 

@@ -4,11 +4,11 @@ import { useEffect, useState } from 'react'
  * 화면이 떠 있는 동안 자동 꺼짐을 막는다. 다른 앱에 다녀오면 잠금이 풀리므로 다시 요청한다.
  * @returns {boolean} 지금 실제로 막고 있는지 (미지원·저전력 모드면 false)
  */
-export function useWakeLock() {
+export function useWakeLock(enabled) {
   const [held, setHeld] = useState(false)
 
   useEffect(() => {
-    if (!('wakeLock' in navigator)) return
+    if (!enabled || !('wakeLock' in navigator)) return
     let sentinel = null
     let cancelled = false
 
@@ -40,7 +40,7 @@ export function useWakeLock() {
       document.removeEventListener('click', request)
       sentinel?.release()
     }
-  }, [])
+  }, [enabled])
 
   return held
 }

@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { SKI_RESORTS } from '../data/skiResorts.js'
 import { createGpsFilter } from '../lib/gpsFilter.js'
+import { isNative, watchNativeLocation } from '../lib/native.js'
 import { createSimulation } from '../lib/simulation.js'
 
 const IDLE = { status: 'searching', fix: null, fixAt: 0, accuracy: null }
 
 /**
  * 실제 GPS 또는 시뮬레이션 좌표를 같은 필터에 통과시켜 제공한다.
- * status: 'searching' | 'weak'(정확도 25m 이상) | 'ok' | 'denied' | 'unsupported'
+ * status: 'searching' | 'weak'(정확도 25m 이상) | 'ok' | 'denied' | 'off' | 'unsupported'
  */
 export function useTracking({ simulation, simResortId, onFix }) {
   const [gps, setGps] = useState(IDLE)
@@ -44,6 +45,10 @@ export function useTracking({ simulation, simResortId, onFix }) {
       tick()
       const id = setInterval(tick, 1000)
       return () => clearInterval(id)
+    }
+
+    if (isNative) {
+      return watchNativeLocation(handle, (status) => setGps((g) => ({ ...g, status })))
     }
 
     if (!('geolocation' in navigator)) {

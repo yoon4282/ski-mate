@@ -11,6 +11,7 @@ import { useTracking } from '../hooks/useTracking.js'
 import { useWakeLock } from '../hooks/useWakeLock.js'
 import { locateResort } from '../lib/courses.js'
 import { checkGeofence } from '../lib/geo.js'
+import { isNative, shareNative } from '../lib/native.js'
 import { formatDuration } from '../lib/format.js'
 import { bestToday, buildRanking } from '../lib/ranking.js'
 import { loadRides } from '../lib/storage.js'
@@ -38,6 +39,7 @@ const GPS_LABEL = {
   searching: 'GPS 찾는 중',
   weak: 'GPS 약함',
   denied: '위치 권한 꺼짐',
+  off: '위치 꺼짐',
   unsupported: 'GPS 미지원',
 }
 
@@ -83,7 +85,8 @@ export default function RideScreen({ session, simulation, onSimulationChange, si
       }
     },
   })
-  const awake = useWakeLock() // 라이딩 전에도 위치 공유가 끊기지 않게 화면을 켜 둔다
+  // 웹에서는 라이딩 전에도 위치 공유가 끊기지 않게 화면을 켜 둔다. 안드로이드 앱은 화면이 꺼져도 된다.
+  const awake = useWakeLock(!isNative)
 
   const [notice, setNotice] = useState(null) // { title, message }
   const [summary, setSummary] = useState(null)
@@ -188,8 +191,14 @@ export default function RideScreen({ session, simulation, onSimulationChange, si
     if (gps.status === 'denied') {
       setNotice({
         title: '위치 권한이 꺼져 있어요',
-        message: '브라우저 설정에서 이 사이트의 위치 접근을 허용한 뒤 다시 열어주세요.',
+        message: isNative
+          ? '휴대폰 설정 > 애플리케이션 > 스키메이트 > 권한 > 위치에서 ‘앱 사용 중에만 허용’과 ‘정확한 위치 사용’을 켜주세요.'
+          : '브라우저 설정에서 이 사이트의 위치 접근을 허용한 뒤 다시 열어주세요.',
       })
+      return
+    }
+    if (gps.status === 'off') {
+      setNotice({ title: '위치가 꺼져 있어요', message: '휴대폰 상단바를 내려 ‘위치’를 켜주세요.' })
       return
     }
     if (!gps.fix || Date.now() - gps.fixAt > START_FIX_MAX_AGE_MS) {
@@ -242,7 +251,7 @@ export default function RideScreen({ session, simulation, onSimulationChange, si
   }
 
   useEffect(() => {
-    if (session.code) loadKakao()
+    if (session.code && !isNative) loadKakao()
   }, [session.code])
 
   function inviteUrl() {
@@ -253,6 +262,7 @@ export default function RideScreen({ session, simulation, onSimulationChange, si
   }
 
   function handleInvite() {
+    if (isNative) return shareNative(`스키메이트 방 코드 ${session.code}\n${inviteUrl()}`)
     if (!isKakaoConfigured) return handleShare()
     loadKakao() // 처음에 신호가 약해 받지 못했다면 다시 시도
     setShowInvite(true)
@@ -324,6 +334,7 @@ export default function RideScreen({ session, simulation, onSimulationChange, si
         ) : (
           <p className="mt-1 font-bold text-slate-200">
             {session.code ? '위치 공유 중 · 기록 대기' : '기록 대기'}
+            {isNative && <span className="block text-sm text-emerald-300">화면을 꺼도 계속돼요</span>}
           </p>
         )}
       </section>
@@ -353,13 +364,15 @@ export default function RideScreen({ session, simulation, onSimulationChange, si
             {sendStatus}
           </p>
         )}
-        <button
-          type="button"
-          onClick={() => setPocket(true)}
-          className="absolute bottom-2 left-2 z-[1000] flex h-14 items-center gap-2 rounded-2xl border-2 border-white bg-night px-4 text-lg font-extrabold active:bg-line"
-        >
-          <Lock size={22} aria-hidden /> 주머니 모드
-        </button>
+        {!isNative && (
+          <button
+            type="button"
+            onClick={() => setPocket(true)}
+            className="absolute bottom-2 left-2 z-[1000] flex h-14 items-center gap-2 rounded-2xl border-2 border-white bg-night px-4 text-lg font-extrabold active:bg-line"
+          >
+            <Lock size={22} aria-hidden /> 주머니 모드
+          </button>
+        )}
         {!follow && (
           <IconButton
             label="내 위치로 이동"
