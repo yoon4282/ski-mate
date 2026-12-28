@@ -23,9 +23,15 @@ export default function SummarySheet({ title, ride, warning, rankText, onClose, 
       <dl className="grid grid-cols-2 gap-3">
         <Item label="최고 속도" value={ride.maxKmh.toFixed(1)} unit="km/h" highlight />
         <Item label="평균 속도" value={ride.avgKmh.toFixed(1)} unit="km/h" />
-        <Item label="총 거리" value={ride.distanceKm.toFixed(2)} unit="km" />
+        <Item label={ride.liftKm === undefined ? '총 거리' : '활주 거리'} value={ride.distanceKm.toFixed(2)} unit="km" />
         <Item label="주행 시간" value={formatDuration(ride.durationMs)} />
       </dl>
+      {ride.liftKm > 0 && (
+        <p className="mt-3 rounded-2xl bg-night p-3 font-bold tabular-nums">
+          🚡 리프트 {ride.liftKm.toFixed(2)}km · {formatDuration(ride.liftMs)}
+          <span className="block text-sm break-keep text-slate-300">거리와 평균 속도에는 넣지 않았어요</span>
+        </p>
+      )}
       {courses.length > 0 && (
         <section className="mt-3 rounded-2xl bg-night p-3">
           <h3 className="font-bold text-slate-300">탄 코스</h3>

@@ -10,19 +10,19 @@ export function useRide() {
   const trackerRef = useRef(null)
   const draftAtRef = useRef(0)
 
-  function start({ resort, simulated, fix, course }) {
+  function start({ resort, simulated, fix, place }) {
     const now = Date.now()
     const tracker = createRideTracker({ startedAt: now, resort, simulated })
-    if (fix) tracker.add(fix, now, course)
+    if (fix) tracker.add(fix, now, place)
     trackerRef.current = tracker
     draftAtRef.current = now
     setRide(tracker.snapshot())
   }
 
-  function addFix(fix, now, course) {
+  function addFix(fix, now, place) {
     const tracker = trackerRef.current
     if (!tracker) return
-    tracker.add(fix, now, course)
+    tracker.add(fix, now, place)
     const snapshot = tracker.snapshot()
     setRide(snapshot)
     if (now - draftAtRef.current >= DRAFT_INTERVAL_MS) {

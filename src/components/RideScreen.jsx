@@ -50,7 +50,7 @@ export default function RideScreen({ session, simulation, onSimulationChange, si
   const { gps, simFriends } = useTracking({
     simulation,
     simResortId,
-    onFix: (fix, at) => addFix(fix, at, track('me', fix)?.course),
+    onFix: (fix, at) => addFix(fix, at, track('me', fix)),
   })
   const riding = ride !== null
   const fixAge = now - gps.fixAt
@@ -219,7 +219,7 @@ export default function RideScreen({ session, simulation, onSimulationChange, si
       resort: (locateResort(gps.fix) ?? resort).name,
       simulated: simulation,
       fix: fresh ? gps.fix : null,
-      course: myPlace?.course,
+      place: myPlace,
     })
     setFollow(true)
   }

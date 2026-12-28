@@ -14,6 +14,10 @@ const LEAVE_MS = 12000
 const HEADING_WINDOW_MS = 20000
 const HEADING_MIN_M = 15
 const GAP_MS = 60000
+/** 리프트를 탄 시점을 거슬러 찾는 범위 */
+const BOARDING_LOOKBACK_MS = 90000
+/** 신호가 끊긴 구간의 양 끝이 리프트에서 이 거리 안이면 리프트로 이동한 것으로 본다 */
+const LIFT_GAP_M = 100
 const CLOCK_JITTER_MS = 5000
 
 const M_PER_DEG = 111195
@@ -67,14 +71,33 @@ export function locateResort(pos) {
   return inside.map((r) => [distance(r), r]).sort((a, b) => a[0] - b[0])[0][1]
 }
 
+/** 신호가 끊긴 사이 a 에서 b 로 리프트를 타고 올라갔는지 */
+export function isLiftClimb(a, b) {
+  const resort = locateResort(b)
+  if (!resort) return false
+  const { project, items } = FEATURES[resort.id]
+  const [p, q] = [project(a), project(b)]
+  const length = Math.hypot(q[0] - p[0], q[1] - p[1])
+  if (length < HEADING_MIN_M) return false
+  return items.some((item) => {
+    if (item.kind !== 'lift') return false
+    const from = nearestOn(item.lines, p)
+    if (from.distance > LIFT_GAP_M || nearestOn(item.lines, q).distance > LIFT_GAP_M) return false
+    return ((q[0] - p[0]) * from.dir[0] + (q[1] - p[1]) * from.dir[1]) / length > 0.9
+  })
+}
+
 /**
  * 한 사람의 위치를 차례로 받아 지금 타는 슬로프/리프트를 추정한다.
- * update({lat, lng, time}) → { resort, course } | null
+ * update({lat, lng, time}) → { resort, course, since } | null
  *   course: { kind: 'run' | 'lift', name, level } | null
+ *   since: 지금 코스를 실제로 타기 시작한(또는 벗어난) 시각
  */
 export function createCourseMatcher() {
   let resort = null
   let history = []
+  let trail = [] // 리프트 승차 시점을 찾기 위한 최근 이동
+  let currentSince = 0
   let current = null
   let challenger = null
   let challengerSince = 0
@@ -83,6 +106,7 @@ export function createCourseMatcher() {
   function reset(nextResort) {
     resort = nextResort
     history = []
+    trail = []
     current = null
     challenger = null
   }
@@ -95,6 +119,25 @@ export function createCourseMatcher() {
     const dy = point[1] - oy
     const moved = Math.hypot(dx, dy)
     return moved >= HEADING_MIN_M ? [dx / moved, dy / moved] : null
+  }
+
+  /** 리프트로 확정됐을 때, 최근 이동 중 리프트 방향으로 가장 아래에 있던 때가 승차 시점이다 */
+  function boardedAt(item, point) {
+    const { dir } = nearestOn(item.lines, point)
+    const progress = (t) => t.point[0] * dir[0] + t.point[1] * dir[1]
+    return trail.reduce((low, t) => (progress(t) <= progress(low) ? t : low)).time
+  }
+
+  /** 리프트에서 내린 시각: 최근 이동 중 처음으로 리프트의 가장 높은 곳에 닿은 때 */
+  function alightedAt(item) {
+    const line = item.lines[0]
+    const end = line.at(-1)
+    const length = Math.hypot(end[0] - line[0][0], end[1] - line[0][1])
+    const dir = [(end[0] - line[0][0]) / length, (end[1] - line[0][1]) / length]
+    const along = ([x, y]) => x * dir[0] + y * dir[1]
+    const progress = (t) => Math.min(along(t.point), along(end))
+    const highest = Math.max(...trail.map(progress))
+    return trail.find((t) => progress(t) >= highest - 5).time
   }
 
   function costOf(item, point, move) {
@@ -121,6 +164,8 @@ export function createCourseMatcher() {
       const { project, items } = FEATURES[resort.id]
       const point = project({ lat, lng })
       const move = heading(point, time)
+      trail = trail.filter((t) => time - t.time <= BOARDING_LOOKBACK_MS)
+      trail.push({ point, time })
       let best = null
       let bestCost = Infinity
       let currentCost = Infinity
@@ -139,6 +184,8 @@ export function createCourseMatcher() {
           challengerSince = time
         }
         if (time - challengerSince >= (best ? CONFIRM_MS : LEAVE_MS)) {
+          if (best?.kind === 'lift') currentSince = boardedAt(best, point)
+          else currentSince = current?.kind === 'lift' ? alightedAt(current) : challengerSince
           current = best
           challenger = null
         }
@@ -147,7 +194,7 @@ export function createCourseMatcher() {
       // 바뀐 것이 없으면 같은 객체를 돌려줘 불필요한 화면 갱신을 막는다
       if (place?.resort !== resort || place.item !== current) {
         const course = current && { kind: current.kind, name: current.name, level: current.level }
-        place = { resort, course, item: current }
+        place = { resort, course, since: currentSince, item: current }
       }
       return place
     },

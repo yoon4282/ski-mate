@@ -6,6 +6,7 @@ import { createCourseMatcher, locateResort } from '../src/lib/courses.js'
 import { checkGeofence, haversineKm } from '../src/lib/geo.js'
 import { createGpsFilter } from '../src/lib/gpsFilter.js'
 import { createRideTracker } from '../src/lib/rideTracker.js'
+import { rideWithLifts } from './liftHelper.js'
 import { createSimulation } from '../src/lib/simulation.js'
 import { thinPath } from '../src/lib/storage.js'
 
@@ -85,7 +86,7 @@ test('트래커: 거리/최고/평균, 정지 흔들림 무시, 점프 구간 �
   const s = tr.snapshot(200000)
   assert.ok(Math.abs(s.distanceKm - 1) < 0.005, String(s.distanceKm))
   assert.equal(s.maxKmh, 50)
-  assert.ok(Math.abs(s.avgKmh - 18) < 0.1)
+  assert.ok(Math.abs(s.avgKmh - 35.6) < 0.2, String(s.avgKmh)) // 서 있던 시간은 빼고 계산
   assert.equal(s.path.length, 2)
 })
 
@@ -175,7 +176,7 @@ test('트래커: 8초 이상 탄 코스만, 리프트를 타고 다시 타면 �
   const run = (name) => ({ kind: 'run', name })
   let t = 0
   const ride = (course, seconds) => {
-    for (let i = 0; i < seconds; i++) tr.add({ ...fix(0, ++t), speedKmh: 0, jump: false }, t * 1000, course)
+    for (let i = 0; i < seconds; i++) tr.add({ ...fix(0, ++t), speedKmh: 0, jump: false }, t * 1000, { course })
   }
   ride(run('A'), 20)
   ride(run('B'), 3)
@@ -224,3 +225,14 @@ test('코스 판별: 멈춘 뒤 시각이 조금 뒤로 가도 코스를 유지�
   assert.equal(again.course?.name, place.course.name)
   assert.equal(m.update({ lat: pos.lat, lng: pos.lng, time: 18998 }).course?.name, place.course.name)
 })
+
+for (const resort of SKI_RESORTS) {
+  test(`리프트 제외 ${resort.name}: 활주 거리·평균 속도에 리프트가 섞이지 않는다`, () => {
+    for (const outage of [false, true]) {
+      const r = rideWithLifts(resort, { noiseM: 4, outage })
+      assert.ok(Math.abs(r.distanceKm / r.trueKm - 1) < 0.07, `활주 ${r.distanceKm} / ${r.trueKm}`)
+      assert.ok(Math.abs(r.liftKm / r.trueLiftKm - 1) < 0.12, `리프트 ${r.liftKm} / ${r.trueLiftKm}`)
+      assert.ok(Math.abs(r.avgKmh / r.trueAvg - 1) < 0.07, `평균 ${r.avgKmh} / ${r.trueAvg}`)
+    }
+  })
+}
